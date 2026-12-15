@@ -4,12 +4,16 @@ import com.zllcy.config.Config;
 import com.zllcy.config.SettingField;
 import com.zllcy.config.SettingSection;
 import com.zllcy.tool.Tool;
+import com.zllcy.tool.ToolPaths;
 import com.zllcy.tool.ToolProvider;
+import com.zllcy.update.GitHubReleaseUpdater;
+import com.zllcy.update.ToolUpdater;
+import com.zllcy.update.VersionParsers;
 
 import java.util.List;
 
 /**
- * 注册 tdl 工具及其配置项。
+ * 注册 tdl 工具及其配置项。可执行文件固定在程序启动目录的 bin/tdl/ 下，由「更新工具」维护。
  *
  * @author zllcy
  */
@@ -17,19 +21,26 @@ public final class TdlToolProvider implements ToolProvider {
 
     private static final List<SettingSection> SETTINGS = List.of(
             SettingSection.of("tdl",
-                    SettingField.managedFile("tdl.path", "tdl.exe",
-                            "下载 Telegram 链接用的可执行文件；拖进框里或点框选择＝更新 bin/ 下这份",
-                            "bin/tdl.exe", "tdl.exe"),
                     SettingField.charset("tdl.charset", "tdl 输出编码",
-                            "tdl 是 Go 程序，一般保持 UTF-8")));
+                            "一般保持 UTF-8")));
 
     @Override
     public List<SettingSection> settings() {
         return SETTINGS;
     }
 
+    private static final List<ToolUpdater> UPDATERS = List.of(
+            new GitHubReleaseUpdater("tdl", "tdl", ToolPaths.TDL,
+                    "iyear/tdl", "tdl_Windows_64bit.zip", List.of("version"),
+                    lines -> VersionParsers.afterPrefix(lines, "Version:")));
+
     @Override
     public List<Tool> create(Config config) {
         return List.of(new TdlTool(config));
+    }
+
+    @Override
+    public List<ToolUpdater> updaters() {
+        return UPDATERS;
     }
 }

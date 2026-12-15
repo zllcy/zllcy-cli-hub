@@ -37,7 +37,8 @@ public final class CmdExecutorUtil {
         Path executable = Paths.get(command.get(0));
         if (looksLikePath(executable) && !Files.isRegularFile(executable)) {
             return CommandResult.notLaunched(
-                    "找不到可执行文件: " + executable + "（请在 config.properties 中修正对应路径）");
+                    "找不到可执行文件: " + executable
+                            + "（请点击右上角「更新工具」下载，或检查程序目录的 bin/ 下的对应工具目录）");
         }
 
         ProcessBuilder builder = new ProcessBuilder(command);
@@ -102,7 +103,8 @@ public final class CmdExecutorUtil {
     private static String describeLaunchFailure(IOException e, Path executable) {
         String message = String.valueOf(e.getMessage());
         if (message.contains("error=2")) {
-            return "找不到可执行文件: " + executable + "（不在 PATH 中，或路径写错）";
+            return "找不到可执行文件: " + executable
+                    + "（不在 PATH 中，或路径写错；内置工具可点右上角「更新工具」下载）";
         }
         if (message.contains("error=5")) {
             return "无法执行 " + executable + "（权限不足，或被安全软件拦截）";

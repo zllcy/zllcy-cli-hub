@@ -11,11 +11,15 @@ import com.zllcy.task.ToolTask;
 import com.zllcy.tool.download.TdlTool;
 import com.zllcy.tool.download.YtdlpTool;
 
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.function.Consumer;
 
 /**
  * 工具扩展架构的自检：ServiceLoader 发现、排序与路由、配置项声明、无匹配输入、缺可执行文件提示。
@@ -75,16 +79,16 @@ public final class ToolCheck {
             List<String> keys = store.schema().keys();
             ok("schema 含通用项和各工具声明的项",
                     keys.containsAll(List.of("proxy.url", "download.dir", "output.template",
-                            "tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg",
                             "ytdlp.cookies.youtube", "ytdlp.cookies.bilibili",
                             "tdl.charset", "ytdlp.charset")));
-            ok("受管项由 provider 声明（tdl.path 是受管单文件）",
-                    store.schema().field("tdl.path").isManaged()
-                            && !store.schema().field("tdl.path").managed().directory());
-            ok("ffmpeg 是受管目录（清单两项）",
-                    store.schema().field("ytdlp.ffmpeg").managed().directory()
-                            && store.schema().field("ytdlp.ffmpeg").managed().contents()
-                            .equals(List.of("ffmpeg.exe", "ffprobe.exe")));
+            ok("可执行文件路径不再作为配置项展示",
+                    List.of("tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg").stream()
+                            .allMatch(key -> store.schema().field(key) == null));
+            ok("cookies 仍是受管上传项",
+                    store.schema().field("ytdlp.cookies.youtube").isManaged()
+                            && !store.schema().field("ytdlp.cookies.youtube").managed().directory()
+                            && store.schema().field("ytdlp.cookies.bilibili").isManaged()
+                            && !store.schema().field("ytdlp.cookies.bilibili").managed().directory());
         } finally {
             deleteRecursively(dir);
         }
@@ -126,20 +130,76 @@ public final class ToolCheck {
     }
 
     private static void checkMissingExecutableMessage() {
-        System.out.println("[缺可执行文件路径]");
+        System.out.println("[缺可执行文件提示]");
         Config empty = new Config(new Properties(), SettingsSchema.of(ToolRegistry.load().settings()));
         ToolContext context = new ToolContext(empty, line -> {
         });
 
-        var tdlResult = new TdlTool(empty).execute("https://t.me/x", context);
-        ok("tdl 没配路径时不启动进程，并提示对应配置键",
-                !tdlResult.launched() && !tdlResult.ok()
-                        && tdlResult.reason().contains("tdl.path"));
+        Tool nullPath = new AbstractCliTool(ToolDescriptor.of("null-path", "无路径", "自检", 0), empty) {
+            @Override
+            public boolean supports(String input) {
+                return true;
+            }
 
-        var ytdlpResult = new YtdlpTool(empty).execute("https://example.com/v", context);
-        ok("yt-dlp 没配路径时不启动进程，并提示对应配置键",
-                !ytdlpResult.launched() && !ytdlpResult.ok()
-                        && ytdlpResult.reason().contains("ytdlp.path"));
+            @Override
+            protected Path executable() {
+                return null;
+            }
+
+            @Override
+            protected String executableKey() {
+                return "demo.path";
+            }
+
+            @Override
+            protected Charset charset() {
+                return StandardCharsets.UTF_8;
+            }
+
+            @Override
+            protected List<String> buildArgs(String input, Consumer<String> warn) {
+                return List.of();
+            }
+        };
+        var emptyResult = nullPath.execute("x", context);
+        ok("executable() 返回 null 时提示对应配置键",
+                !emptyResult.launched() && !emptyResult.ok()
+                        && emptyResult.reason().contains("demo.path"));
+
+        Path missing = Paths.get("target", "selfcheck-不存在的可执行文件.exe").toAbsolutePath().normalize();
+        Tool fixedPath = new AbstractCliTool(ToolDescriptor.of("fixed-path", "固定路径", "自检", 0), empty) {
+            @Override
+            public boolean supports(String input) {
+                return true;
+            }
+
+            @Override
+            protected Path executable() {
+                return missing;
+            }
+
+            @Override
+            protected Charset charset() {
+                return StandardCharsets.UTF_8;
+            }
+
+            @Override
+            protected List<String> buildArgs(String input, Consumer<String> warn) {
+                return List.of();
+            }
+        };
+        var missingResult = fixedPath.execute("x", context);
+        ok("固定路径的可执行文件不存在时提示用「更新工具」下载",
+                !missingResult.launched() && !missingResult.ok()
+                        && missingResult.reason().contains("找不到可执行文件")
+                        && missingResult.reason().contains("更新工具"));
+
+        Path bin = ToolPaths.resolve(ToolPaths.BIN_DIR);
+        ok("内置工具在启动目录 bin/ 下各自占一个独立目录",
+                ToolPaths.resolve(ToolPaths.TDL).equals(bin.resolve("tdl").resolve("tdl.exe"))
+                        && ToolPaths.resolve(ToolPaths.YTDLP).equals(bin.resolve("yt-dlp").resolve("yt-dlp.exe"))
+                        && ToolPaths.resolve(ToolPaths.DENO).equals(bin.resolve("deno").resolve("deno.exe"))
+                        && ToolPaths.resolve(ToolPaths.FFMPEG_DIR).equals(bin.resolve("ffmpeg")));
     }
 
     /** 新工具只需要 provider + service 注册：这里验它的配置声明会自动进入 schema 和配置读写 */

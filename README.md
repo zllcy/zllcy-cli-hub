@@ -2,6 +2,8 @@
 
 把需要命令行交互的工具集中到一个桌面程序里：粘贴地址（可一次多个）→ 自动匹配工具 → 排队执行；输出、进度、取消、重试都在同一个窗口里完成。
 
+右上角「更新工具」会检查 tdl / yt-dlp / deno / ffmpeg 的最新版本，确认后自动下载并放到程序目录的 `bin/<工具名>/` 下；每个工具一个独立目录（`bin/tdl/`、`bin/yt-dlp/`、`bin/deno/`、`bin/ffmpeg/`），zip 包整包解压到自己的目录（ffmpeg 解压包内 `bin/` 到 `bin/ffmpeg/`），不单独挑文件，也不需要手动替换可执行文件。启动时也会在后台检查一次，有新版本只提示、不自动下载。更新请求会遵循配置里的代理设置。
+
 当前基于 **JDK 21 + JavaFX 21**，只有图形界面一个入口（`com.zllcy.CliHubLauncher`）。
 
 内置工具：
@@ -19,7 +21,8 @@ src/main/java/com/zllcy/
 ├── tool/        工具扩展层：Tool / ToolProvider / ToolRegistry / ToolRouter
 │   └── download/ 内置的 tdl、yt-dlp 实现及各自的配置声明
 ├── task/        通用任务队列（单线程串行）：排队、运行、取消、重试
-├── config/      配置模型与读写：schema、双层配置、受管文件上传
+├── config/      配置模型与读写：schema、双层配置、受管文件上传（cookies 等）
+├── update/      工具自检更新：查询最新版本、下载、解压到固定工具路径
 ├── process/     子进程执行：流式输出、进度解析、杀进程树
 └── AppContext.java  启动时装配上述对象，并在配置保存后重建路由
 src/main/resources/
@@ -65,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File package\package-windows.ps1
 powershell -ExecutionPolicy Bypass -File package\package-windows.ps1 -Installer
 ```
 
-安装包输出到 `dist\installer\`，不会自动带上 `bin/`，首次启动后可在「配置」里上传工具，或把 `bin/` 放到安装目录的 exe 旁边。其他参数：
+安装包输出到 `dist\installer\`，不会自动带上 `bin/`，首次启动后点右上角「更新工具」下载工具即可，也可以把 `bin/` 放到安装目录的 exe 旁边。其他参数：
 
 | 参数 | 作用 |
 | --- | --- |
@@ -88,6 +91,7 @@ JAVA="/c/Program Files/Java/jdk-21/bin/java"
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$CP" com.zllcy.SelfCheck      # 执行/队列/取消重试
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$CP" com.zllcy.config.ConfigCheck  # 配置读写
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$CP" com.zllcy.tool.ToolCheck      # 工具注册与路由
+"$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$CP" com.zllcy.update.UpdateCheck  # 工具自检更新（假网络，不联网）
 "$JAVA" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$CP" com.zllcy.ui.UiCheck          # JavaFX 界面装配
 ```
 
@@ -98,7 +102,7 @@ JAVA="/c/Program Files/Java/jdk-21/bin/java"
 1. 内置默认值：`src/main/resources/config.properties`
 2. 用户覆盖：程序启动目录下的 `config.properties`（界面里的「配置」保存后写到这里，只写与默认值不同的项；删掉某项即回到默认值）
 
-所有配置项的界面表单都由工具声明的 schema 自动生成，不需要改界面代码。受管项（如 `tdl.path`、`ytdlp.ffmpeg`）在界面里是上传框：拖入或选择文件后会复制到受管路径（如 `bin/tdl.exe`），避免用户把真实可执行文件放到别处后一换机器就失效。
+所有配置项的界面表单都由工具声明的 schema 自动生成，不需要改界面代码。tdl / yt-dlp / deno / ffmpeg 固定放在程序启动目录各自的 `bin/<工具名>/` 目录下（如 `bin/tdl/tdl.exe`、`bin/ffmpeg/ffmpeg.exe`），由右上角「更新工具」自动下载/解压维护，不作为配置项展示，也不需要手动替换或修改路径。需要手动上传的文件（目前是 cookies）仍是受管项：界面里是上传框，拖入或选择文件后会复制到受管路径（如 `cookies/`），避免用户把文件放到别处后一换机器就失效。
 
 ## 新增工具
 
@@ -189,9 +193,9 @@ public final class DemoToolProvider implements ToolProvider {
 
     private static final List<SettingSection> SETTINGS = List.of(
             SettingSection.of("demo",
-                    // 受管单文件：界面为上传框，上传时复制到 bin/demo.exe
-                    SettingField.managedFile("demo.path", "demo.exe", "示例工具可执行文件",
-                            "bin/demo.exe", "demo.exe"),
+                    // 可执行文件路径：普通文件输入框，默认指向 bin/demo/demo.exe，由「更新工具」自动维护
+                    SettingField.file("demo.path", "demo.exe",
+                            "示例工具可执行文件，默认 bin/demo/demo.exe"),
                     SettingField.charset("demo.charset", "输出编码", "一般保持 UTF-8")));
 
     @Override
@@ -211,7 +215,7 @@ public final class DemoToolProvider implements ToolProvider {
 - `SettingField.text(key, label, hint)`：普通文本
 - `SettingField.file(key, label, hint)` / `SettingField.dir(key, label, hint)`：文件/目录输入框，带「浏览…」并支持拖入路径（不复制）
 - `SettingField.charset(key, label, hint)`：可编辑字符集下拉框，保存时会校验并在非法时警告
-- `SettingField.managedFile(key, label, hint, targetPath, what)`：受管单文件上传框
+- `SettingField.managedFile(key, label, hint, targetPath, what)`：受管单文件上传框（适合 cookies 这类需要拖拽复制上传的文件）
 - `SettingField.managedDir(key, label, hint, targetPath, what, "a.exe", "b.exe")`：受管目录上传框，需凑齐清单里的文件
 
 ### 3. 注册插件
@@ -229,6 +233,26 @@ com.zllcy.tool.demo.DemoToolProvider
 ### 4. 加默认值
 
 在 `src/main/resources/config.properties` 里补上新增配置键的默认值（界面表单里的分组和顺序来自 provider，默认值来自这里）。
+
+### 5. 接入自动更新（可选）
+
+`ToolProvider.updaters()` 默认返回空列表；如果工具放在 GitHub Releases 上，可以声明一个 `GitHubReleaseUpdater`，主界面的「更新工具」会自动汇总并接入：
+
+```java
+private static final List<ToolUpdater> UPDATERS = List.of(
+        new GitHubReleaseUpdater("demo", "demo", Paths.get("bin", "demo", "demo.exe"),
+                "owner/demo", "demo-windows.zip", List.of("--version"),
+                VersionParsers::firstLine));
+
+@Override
+public List<ToolUpdater> updaters() {
+    return UPDATERS;
+}
+```
+
+- 更新器 id 全局唯一，目标路径直接传给更新器（相对路径按程序启动目录解析）；
+- 资产是 `.exe` 时直接原子替换；是 `.zip` 时整包解压到目标可执行文件所在目录（如 `bin/tdl/`），要求压缩包根目录直接包含目标 exe；
+- 特殊来源（例如 ffmpeg 从 gyan.dev 取 zip 并把包内 `bin/` 整体解压到 `bin/ffmpeg`）可以直接实现 `ToolUpdater`，参考 `FfmpegUpdater`。
 
 ### 路由优先级
 

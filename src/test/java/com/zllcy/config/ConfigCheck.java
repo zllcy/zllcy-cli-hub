@@ -80,6 +80,9 @@ public final class ConfigCheck {
         ok("界面声明的键在模板里都有默认值" + extra(base, schema),
                 base.keySet().containsAll(schema.keys()));
         ok("输出模板这一项在键表里", schema.keys().contains("output.template"));
+        ok("可执行文件路径不再出现在配置模板和界面键表里",
+                List.of("tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg").stream()
+                        .allMatch(key -> !base.containsKey(key) && schema.field(key) == null));
         ok("通用分组排在最前（代理、通用），后面跟各工具分组",
                 schema.sections().get(0).title().equals("网络")
                         && schema.sections().get(1).title().equals("通用")
@@ -117,12 +120,12 @@ public final class ConfigCheck {
 
         Properties edited = store.effective();
         // 用户真的会粘进来的形式（资源管理器里复制路径就是这个样子）
-        edited.setProperty("tdl.path", "C:\\Software\\tdl\\tdl.exe");
+        edited.setProperty("download.dir", "C:\\Downloads\\我的 下载");
         store.save(edited);
 
         Config config = Config.load(store);
-        is("tdl.path 反斜杠原样保留", config.path("tdl.path"),
-                Paths.get("C:\\Software\\tdl\\tdl.exe"));
+        is("download.dir 反斜杠原样保留", config.path("download.dir"),
+                Paths.get("C:\\Downloads\\我的 下载"));
     }
 
     /**
@@ -305,11 +308,11 @@ public final class ConfigCheck {
                 "cookies/cookies-youtube.txt");
         is("B 站 cookies 的落地路径", schema.field("ytdlp.cookies.bilibili").managed().path(),
                 "cookies/cookies-bilibili.txt");
-        is("tdl 的落地路径", schema.field("tdl.path").managed().path(), "bin/tdl.exe");
-        is("yt-dlp 的落地路径", schema.field("ytdlp.path").managed().path(), "bin/yt-dlp.exe");
-        is("deno 的落地路径", schema.field("ytdlp.deno").managed().path(), "bin/deno.exe");
-        is("ffmpeg 的落地路径（仍是个目录，--ffmpeg-location 要的就是目录）",
-                schema.field("ytdlp.ffmpeg").managed().path(), "bin/ffmpeg");
+        ok("可执行文件路径不再是配置项（固定由「更新工具」维护）",
+                schema.field("tdl.path") == null
+                        && schema.field("ytdlp.path") == null
+                        && schema.field("ytdlp.deno") == null
+                        && schema.field("ytdlp.ffmpeg") == null);
         ok("普通配置项不受管（也就是不会长出上传框）", !schema.field("proxy.url").isManaged());
         ok("没见过的配置键返回 null", schema.field("ytdlp.cookies.weibo") == null);
         // 相对路径按程序启动目录解析；两层是布局要求，可执行文件/凭据不摊在根目录
@@ -348,17 +351,18 @@ public final class ConfigCheck {
     }
 
     /**
-     * 目录型受管项（ffmpeg）：源可以是文件夹、可以是里面的某个 exe，还可以是套了一层的解压包。
+     * 目录型受管项（清单里的文件）：源可以是文件夹、可以是里面的某个 exe，还可以是套了一层的解压包。
      * 这几条路和几条拒绝都过一遍。fixture 都是几十字节的假文件，不碰真的 exe。
      */
     private static void checkFfmpegUpload(Path dir) throws Exception {
         System.out.println("[ffmpeg 目录型上传]");
-        ManagedSpec entry = schema().field("ytdlp.ffmpeg").managed();
+        ManagedSpec entry = ManagedSpec.directory("bin/ffmpeg", "ffmpeg 文件夹",
+                "ffmpeg.exe", "ffprobe.exe");
+        ManagedSpec fileEntry = ManagedSpec.file("bin/yt-dlp.exe", "yt-dlp.exe");
 
         ok("这一项是目录型（清单里写着要装哪些文件）", entry.directory());
         is("清单就是要装的那两个", entry.contents(), List.of("ffmpeg.exe", "ffprobe.exe"));
-        ok("单文件项没有清单，走的还是原来那条路",
-                schema().field("ytdlp.path").managed().contents().isEmpty());
+        ok("单文件项没有清单，走的还是原来那条路", fileEntry.contents().isEmpty());
 
         Path flat = tempDir(dir, "flat");
         writeFixture(flat.resolve("ffmpeg.exe"), "new-ffmpeg");
@@ -367,7 +371,6 @@ public final class ConfigCheck {
         writeFixture(flat.resolve("ffplay.exe"), "player");
 
         // present＝「现在就绪了没有」，只影响显示（配置里的值原样保存）；目录型还要清单里几个都齐
-        ManagedSpec fileEntry = schema().field("ytdlp.path").managed();
         ok("空值 = 没就绪", !ManagedFiles.present(fileEntry, ""));
         ok("指着一个不存在的文件 = 没就绪",
                 !ManagedFiles.present(fileEntry, dir.resolve("sub-没这个.exe").toString()));
@@ -476,7 +479,7 @@ public final class ConfigCheck {
         ok("同一配置键声明两次会被拒绝", thrown);
 
         SettingsSchema schema = schema();
-        ok("受管项只能是 FILE / DIR 类型", schema.field("tdl.path").isManaged());
+        ok("受管项只能是 FILE / DIR 类型", schema.field("ytdlp.cookies.youtube").isManaged());
         boolean badManaged = false;
         try {
             new SettingField("bad.key", "坏", "", SettingKind.TEXT, ManagedSpec.file("bin/x", "x"));

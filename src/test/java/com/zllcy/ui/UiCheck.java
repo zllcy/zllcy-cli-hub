@@ -63,8 +63,10 @@ import java.util.stream.Stream;
 public final class UiCheck {
 
     private static final List<String> MANAGED_KEYS = List.of(
-            "tdl.path", "ytdlp.path", "ytdlp.deno",
-            "ytdlp.cookies.youtube", "ytdlp.cookies.bilibili", "ytdlp.ffmpeg");
+            "ytdlp.cookies.youtube", "ytdlp.cookies.bilibili");
+
+    private static final List<String> HIDDEN_PATH_KEYS = List.of(
+            "tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg");
 
     private static final List<String> TEXT_KEYS = List.of(
             "proxy.url", "download.dir", "output.template");
@@ -265,8 +267,6 @@ public final class UiCheck {
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-config");
         ConfigStore store = new ConfigStore(dir.resolve("config.properties"), realSchema());
         Properties edited = store.base();
-        String missingProgram = dir.resolve("没传过来的.exe").toString();
-        edited.setProperty("tdl.path", missingProgram);
         edited.setProperty("proxy.url", PROXY_PROBE);
         edited.setProperty("output.template", TEMPLATE_PROBE);
         store.save(edited);
@@ -283,9 +283,14 @@ public final class UiCheck {
         ConfigDialog dialog = holder.get();
 
         ok("对话框图标也装上了", fx(() -> !dialog.getIcons().isEmpty()));
-        is("文本框就是三个普通文本项", dialog.textFields.keySet(), Set.copyOf(TEXT_KEYS));
+        is("输入框就是三个普通项", dialog.textFields.keySet(), Set.copyOf(TEXT_KEYS));
+        ok("可执行文件路径完全不出现在配置对话框里",
+                HIDDEN_PATH_KEYS.stream().allMatch(key -> store.schema().field(key) == null
+                        && !dialog.textFields.containsKey(key)
+                        && !dialog.uploadBoxes.containsKey(key)
+                        && !dialog.charsetBoxes.containsKey(key)));
         is("字符集下拉框就是两项", dialog.charsetBoxes.keySet(), Set.copyOf(CHARSET_KEYS));
-        is("上传框就是六个受管项", dialog.uploadBoxes.keySet(), Set.copyOf(MANAGED_KEYS));
+        is("上传框就是 cookies 两个受管项", dialog.uploadBoxes.keySet(), Set.copyOf(MANAGED_KEYS));
 
         for (String key : TEXT_KEYS) {
             String expected = effective.getProperty(key, "");
@@ -341,10 +346,6 @@ public final class UiCheck {
         ok("保存后回报已保存", dialog.saved());
         is("界面里的值原样存进了文件", store.effective().getProperty("proxy.url"), PROXY_PROBE);
         is("界面里的模板原样存进了文件", store.effective().getProperty("output.template"), TEMPLATE_PROBE);
-        // tdl.path 那行刚才显示成空（目标不在），保存写回去的仍是配置里的原值：
-        // 显示规则只影响显示，不是「看不见就当没配」
-        is("显示成空的那一行，保存仍写回原值",
-                store.effective().getProperty("tdl.path"), missingProgram);
 
         Throwable restoreError = onFx(() -> {
             findButton(root, "恢复内置默认").fire();
@@ -353,9 +354,9 @@ public final class UiCheck {
             is("恢复默认后模板回到内置值",
                     dialog.textFields.get("output.template").getText(),
                     store.base().getProperty("output.template", ""));
-            is("恢复默认后受管框的值回到内置路径",
-                    dialog.uploadBoxes.get("tdl.path").value(),
-                    store.base().getProperty("tdl.path", ""));
+            is("恢复默认后受管 cookies 框的值回到内置路径",
+                    dialog.uploadBoxes.get("ytdlp.cookies.youtube").value(),
+                    store.base().getProperty("ytdlp.cookies.youtube", ""));
             is("恢复默认后字符集回到内置值",
                     dialog.charsetBoxes.get("ytdlp.charset").getEditor().getText(),
                     store.base().getProperty("ytdlp.charset", ""));
@@ -389,7 +390,7 @@ public final class UiCheck {
         Path file = Files.writeString(dir.resolve("送进来的.txt"), "送进来的内容", StandardCharsets.UTF_8);
         Path folder = Files.createDirectory(dir.resolve("送进来的目录"));
 
-        // 目录行只有下载目录这一行（其它文件/目录项都是受管上传框）
+        // 目录行只有下载目录这一行（可执行文件路径不再展示，cookies 是受管上传框）
         TextField downloadDir = fx(() -> dialog.textFields.get("download.dir"));
         Boolean acceptedDir = fx(() -> dialog.handleFiles("download.dir", List.of(folder.toFile()), true));
         ok("目录送进目录行，认了", Boolean.TRUE.equals(acceptedDir));
@@ -419,6 +420,15 @@ public final class UiCheck {
                         && "保持不动".equals(fx(() -> dialog.textFields.get("proxy.url").getText())));
         ok("字符集行对文件没反应",
                 Boolean.FALSE.equals(fx(() -> dialog.handleFiles("ytdlp.charset", List.of(file.toFile()), false))));
+
+        // 可执行文件路径没有对应的配置行，拖拽处理函数也不认这些键
+        for (String key : HIDDEN_PATH_KEYS) {
+            ok(key + " 没有配置行，也被拖拽处理拒绝",
+                    findById(root, "label-" + ConfigDialog.idKey(key)) == null
+                            && findById(root, "ctl-" + ConfigDialog.idKey(key)) == null
+                            && Boolean.FALSE.equals(fx(() -> dialog.handleFiles(key,
+                                    List.of(file.toFile()), false))));
+        }
 
         // 拖拽处理器只装在文件/目录行上（含受管上传框内部每个节点）
         Node dirLabel = findById(root, "label-download-dir");
@@ -692,7 +702,8 @@ public final class UiCheck {
                     findById(root, "input") != null && findById(root, "tasks") != null
                             && findById(root, "log") != null && findById(root, "status") != null);
             is("按钮齐全", buttonIds(root),
-                    List.of("configBtn", "addBtn", "cancelSelectedBtn", "retryBtn", "cancelAllBtn"));
+                    List.of("updateToolsBtn", "configBtn", "addBtn", "cancelSelectedBtn",
+                            "retryBtn", "cancelAllBtn"));
             is("初始状态栏", fx(window::statusText),
                     "排队 0 · 运行中 0 · 完成 0 · 失败 0 · 已取消 0");
 

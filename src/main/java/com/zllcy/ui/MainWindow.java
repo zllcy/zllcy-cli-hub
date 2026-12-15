@@ -6,6 +6,8 @@ import com.zllcy.config.ConfigStore;
 import com.zllcy.task.TaskQueue;
 import com.zllcy.task.TaskState;
 import com.zllcy.task.ToolTask;
+import com.zllcy.update.ToolUpdateManager;
+import com.zllcy.update.UpdateStatus;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
@@ -19,6 +21,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -35,6 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -58,11 +63,20 @@ public final class MainWindow {
     private final AppContext context;
     private final ConfigStore store;
     private final TaskQueue queue;
+    private final ToolUpdateManager updateManager;
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "tool-update");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final TextArea input = new TextArea();
     private final TaskTable table = new TaskTable();
     private final LogView logView = new LogView();
     private final Label statusLabel = new Label();
+    private Button updateButton;
+    private final AtomicBoolean updateBusy = new AtomicBoolean();
+    private final AtomicBoolean autoCheckStarted = new AtomicBoolean();
 
     // 攒成一批再唤醒 FX 线程：否则「每行一次 runLater」会把事件队列打爆
     private final BlockingQueue<Object> pending = new LinkedBlockingQueue<>();
@@ -85,6 +99,7 @@ public final class MainWindow {
         this.context = context;
         this.store = context.store();
         this.queue = new TaskQueue(context.router(), context.config(), sink);
+        this.updateManager = new ToolUpdateManager(context.registry().updaters());
         reportConfigWarnings(context.config());
 
         BorderPane root = new BorderPane();
@@ -116,11 +131,16 @@ public final class MainWindow {
 
     public void show() {
         stage.show();
+        if (autoCheckStarted.compareAndSet(false, true) && !updateManager.updaters().isEmpty()) {
+            Config snapshot = context.config();
+            updateExecutor.submit(() -> handleAutoCheck(updateManager.checkAll(snapshot)));
+        }
     }
 
     /** 关窗流程和 shutdown hook 共用：同步杀掉正在运行的进程树 */
     public void killChildrenNow() {
         queue.killRunningNow();
+        updateExecutor.shutdownNow();
     }
 
     private HBox buildHeader() {
@@ -140,9 +160,13 @@ public final class MainWindow {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+        updateButton = button("更新工具", "updateToolsBtn", this::updateTools, "ghost-button");
+        updateButton.setTooltip(new Tooltip("检测并更新 tdl / yt-dlp / deno / ffmpeg"));
         Button config = button("配置", "configBtn", this::openConfig, "ghost-button");
+        HBox headerActions = new HBox(8, updateButton, config);
+        headerActions.setAlignment(Pos.CENTER_RIGHT);
 
-        HBox header = new HBox(12, brand, spacer, config);
+        HBox header = new HBox(12, brand, spacer, headerActions);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("app-header");
         header.setPadding(new Insets(12, 18, 12, 18));
@@ -336,6 +360,142 @@ public final class MainWindow {
     void cancelAll() {
         int count = queue.cancelAll();
         post(count > 0 ? "已取消 " + count + " 个任务" : "没有可取消的任务");
+    }
+
+    /** 手动检查：确认后逐个下载安装；整个流程在独立的单线程里跑，不阻塞 FX 线程 */
+    void updateTools() {
+        if (!updateBusy.compareAndSet(false, true)) {
+            post("[更新] 已有更新任务在进行中");
+            return;
+        }
+        Config snapshot = context.config();
+        updateButton.setDisable(true);
+        updateButton.setText("检查中…");
+        post("[更新] 正在检查工具更新…");
+        updateExecutor.submit(() -> {
+            List<UpdateStatus> statuses;
+            try {
+                statuses = updateManager.checkAll(snapshot);
+            } catch (Throwable t) {
+                post("[更新] 检查工具更新失败：" + describe(t));
+                runOnFx(this::finishUpdateBusy);
+                return;
+            }
+            runOnFx(() -> handleManualCheck(statuses, snapshot));
+        });
+    }
+
+    private void handleAutoCheck(List<UpdateStatus> statuses) {
+        List<UpdateStatus> available = new ArrayList<>();
+        List<UpdateStatus> failed = new ArrayList<>();
+        for (UpdateStatus status : statuses) {
+            if (status.updateAvailable()) {
+                available.add(status);
+            } else if (status.failed()) {
+                failed.add(status);
+            }
+        }
+        if (!available.isEmpty()) {
+            post("[更新] 检测到 " + available.size() + " 个工具可更新：");
+            for (UpdateStatus status : available) {
+                post("[更新]   " + status.name() + " " + status.currentLabel()
+                        + " → " + status.latestVersion());
+            }
+            post("[更新] 点击右上角「更新工具」下载并安装");
+        }
+        for (UpdateStatus status : failed) {
+            post("[更新] " + status.name() + " 检查更新失败：" + status.message());
+        }
+        if (available.isEmpty() && failed.isEmpty()) {
+            post("[更新] 工具检查完成：全部已是最新版本");
+        }
+    }
+
+    /** 只在 FX 线程上调用：展示检查结果，有更新时弹确认框 */
+    private void handleManualCheck(List<UpdateStatus> statuses, Config snapshot) {
+        List<UpdateStatus> available = new ArrayList<>();
+        for (UpdateStatus status : statuses) {
+            if (status.updateAvailable()) {
+                available.add(status);
+                post("[更新] " + status.name() + " 有更新：" + status.currentLabel()
+                        + " → " + status.latestVersion());
+            } else if (status.failed()) {
+                post("[更新] " + status.name() + " 检查更新失败：" + status.message());
+            } else if (status.skipped()) {
+                post("[更新] " + status.name() + " 已跳过：" + status.message());
+            } else {
+                post("[更新] " + status.name() + " 已是最新：" + status.currentVersion());
+            }
+        }
+        if (available.isEmpty()) {
+            post("[更新] 没有可更新的工具");
+            finishUpdateBusy();
+            return;
+        }
+
+        StringBuilder message = new StringBuilder("发现 ")
+                .append(available.size()).append(" 个工具可更新：\n\n");
+        for (UpdateStatus status : available) {
+            message.append("  ").append(status.name()).append("  ")
+                    .append(status.currentLabel()).append(" → ")
+                    .append(status.latestVersion()).append('\n');
+        }
+        message.append("\n更新会下载并替换到程序目录的 bin/<工具>/ 下；正在运行或被占用的工具可能无法替换。\n是否立即下载并安装？");
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(stage);
+        alert.setTitle("更新工具");
+        alert.setHeaderText("发现 " + available.size() + " 个工具可更新");
+        alert.setContentText(message.toString());
+        ButtonType install = new ButtonType("立即更新", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(install, cancel);
+        Optional<ButtonType> choice = alert.showAndWait();
+        if (choice.isEmpty() || choice.get() != install) {
+            post("[更新] 已取消工具更新");
+            finishUpdateBusy();
+            return;
+        }
+        updateButton.setText("更新中…");
+        updateExecutor.submit(() -> runUpdates(available, snapshot));
+    }
+
+    private void runUpdates(List<UpdateStatus> available, Config snapshot) {
+        int success = 0;
+        List<String> failures = new ArrayList<>();
+        post("[更新] 开始更新 " + available.size() + " 个工具…");
+        for (UpdateStatus status : available) {
+            try {
+                updateManager.update(status, snapshot, this::post);
+                success++;
+            } catch (Exception e) {
+                String reason = describe(e);
+                failures.add(status.name() + "：" + reason);
+                post("[更新] " + status.name() + " 更新失败：" + reason);
+            }
+        }
+        post("[更新] 工具更新结束：成功 " + success + " 个"
+                + (failures.isEmpty() ? "" : "，失败 " + failures.size() + " 个"));
+        runOnFx(this::finishUpdateBusy);
+    }
+
+    /** 只在 FX 线程上调用 */
+    private void finishUpdateBusy() {
+        updateButton.setText("更新工具");
+        updateButton.setDisable(false);
+        updateBusy.set(false);
+    }
+
+    private void runOnFx(Runnable action) {
+        try {
+            Platform.runLater(action);
+        } catch (IllegalStateException e) {
+            // JavaFX 工具包正在关闭
+        }
+    }
+
+    private static String describe(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     void openConfig() {

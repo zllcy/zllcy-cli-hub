@@ -383,7 +383,7 @@ if (Test-Path -LiteralPath (Join-Path $root 'bin')) {
     Copy-Item -LiteralPath (Join-Path $root 'bin') -Destination (Join-Path $imageDir 'bin') -Recurse
 }
 else {
-    Write-Host '提示：仓库里没有 bin/，程序首次启动后需要在「配置」里上传工具。'
+    Write-Host '提示：仓库里没有 bin/，首次启动后点右上角「更新工具」下载工具即可。'
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $imageDir 'cookies') | Out-Null
 

@@ -116,8 +116,7 @@ public final class ConfigDialog extends Stage {
         title.getStyleClass().add("config-title");
         Label path = new Label("保存到：" + store.localPath());
         path.getStyleClass().add("config-path");
-        Label hint = new Label("只写入与内置默认不同的项；标 * 的是当前已被本地覆盖文件改过的项；"
-                + "相对路径按程序启动目录解析；上传框里的文件不在就显示成空，拖一份进去即可");
+        Label hint = new Label("只保存与默认不同的项；* 表示已覆盖；相对路径按启动目录解析");
         hint.setWrapText(true);
         hint.getStyleClass().add("config-hint");
         VBox header = new VBox(3, title, path, hint);
@@ -405,7 +404,7 @@ public final class ConfigDialog extends Stage {
     }
 
     /**
-     * 把选中的文件复制到程序启动目录下的受管路径（bin/ 或 cookies/），再把路径填进上传框；
+     * 把选中的文件复制到程序启动目录下的受管路径（如 cookies/），再把路径填进上传框；
      * 点框选择和拖文件进来共用这一条。
      * <p>
      * 文件是当场替换的：点「保存」落盘的只是配置里那个路径，点「取消」也不会把文件换回来。
@@ -505,7 +504,7 @@ public final class ConfigDialog extends Stage {
             return false;
         }
         if (spec != null) {
-            // 上传是写盘：只认真拖拽，别让非拖拽入口误把 bin/ 或 cookies/ 里那份换了
+            // 上传是写盘：只认真拖拽，别让非拖拽入口误把已上传的那份换了
             return isDrop && confirmUpload(field, spec, file) && installUpload(field, spec, file);
         }
         // 这条只改界面，粘进来的文件也照填

@@ -4,6 +4,7 @@ import com.zllcy.config.Config;
 import com.zllcy.process.ProgressParser;
 import com.zllcy.tool.AbstractCliTool;
 import com.zllcy.tool.ToolDescriptor;
+import com.zllcy.tool.ToolPaths;
 
 import java.nio.charset.Charset;
 import java.nio.file.Files;
@@ -42,12 +43,7 @@ public final class YtdlpTool extends AbstractCliTool {
 
     @Override
     protected Path executable() {
-        return config.path("ytdlp.path");
-    }
-
-    @Override
-    protected String executableKey() {
-        return "ytdlp.path";
+        return ToolPaths.resolve(ToolPaths.YTDLP);
     }
 
     @Override
@@ -72,11 +68,14 @@ public final class YtdlpTool extends AbstractCliTool {
         // 进度默认用 \r 回写同一行，而 readLine() 把 \r 也当行终止符，会读成一堆碎行
         args.add("--newline");
 
-        Path deno = config.path("ytdlp.deno");
-        if (deno != null) {
+        Path deno = ToolPaths.resolve(ToolPaths.DENO);
+        if (Files.isRegularFile(deno)) {
             opt(args, "--js-runtimes", "deno:" + deno);
         }
-        opt(args, "--ffmpeg-location", config.path("ytdlp.ffmpeg"));
+        Path ffmpeg = ToolPaths.resolve(ToolPaths.FFMPEG_DIR);
+        if (Files.isDirectory(ffmpeg)) {
+            opt(args, "--ffmpeg-location", ffmpeg);
+        }
         opt(args, "--proxy", config.text("proxy.url"));
         // 站点不匹配或文件不存在时都不加这个参数：裸的 --cookies 会让 yt-dlp 直接报错中止
         //（文件不在时 cookieFor 会走 warn 提示）

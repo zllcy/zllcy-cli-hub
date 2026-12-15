@@ -3,6 +3,7 @@ package com.zllcy.tool.download;
 import com.zllcy.config.Config;
 import com.zllcy.tool.AbstractCliTool;
 import com.zllcy.tool.ToolDescriptor;
+import com.zllcy.tool.ToolPaths;
 
 import java.nio.charset.Charset;
 import java.nio.file.Path;
@@ -50,12 +51,7 @@ public final class TdlTool extends AbstractCliTool {
 
     @Override
     protected Path executable() {
-        return config.path("tdl.path");
-    }
-
-    @Override
-    protected String executableKey() {
-        return "tdl.path";
+        return ToolPaths.resolve(ToolPaths.TDL);
     }
 
     // 不覆写 progressParser：tdl 没有机器可读的进度输出

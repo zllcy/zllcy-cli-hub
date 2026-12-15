@@ -2,6 +2,7 @@ package com.zllcy.tool;
 
 import com.zllcy.config.Config;
 import com.zllcy.config.SettingSection;
+import com.zllcy.update.ToolUpdater;
 
 import java.util.List;
 
@@ -24,4 +25,12 @@ public interface ToolProvider {
 
     /** 用给定配置快照创建工具；一般返回单元素列表，也可一次提供多个工具 */
     List<Tool> create(Config config);
+
+    /**
+     * 声明本工具支持自动检查/下载更新的组件（如主程序、依赖的 JS 运行时、ffmpeg）。
+     * 不声明就返回空列表，主界面的「更新工具」会自动汇总所有 provider 的更新器。
+     */
+    default List<ToolUpdater> updaters() {
+        return List.of();
+    }
 }

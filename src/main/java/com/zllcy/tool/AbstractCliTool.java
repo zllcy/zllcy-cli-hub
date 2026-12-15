@@ -17,9 +17,10 @@ import java.util.function.Consumer;
  * 命令行工具的公共骨架：拼命令 -> 执行 -> 返回结果。用模板方法固定住这条骨架，
  * 具体参数拼装由子类各自实现。
  * <p>
- * 新工具继承它通常只需要实现：{@link #executable()}、{@link #executableKey()}、
+ * 新工具继承它通常只需要实现：{@link #executable()}、
  * {@link #buildArgs(String, Consumer)}、{@link #charset()}；有进度输出就再覆写
- * {@link #progressParser()}。
+ * {@link #progressParser()}。如果 {@link #executable()} 可能因为配置没填返回 null，
+ * 再覆写 {@link #executableKey()} 提供提示用的配置键。
  *
  * @author zllcy
  */
@@ -44,8 +45,10 @@ public abstract class AbstractCliTool implements Tool {
     public final CommandResult execute(String input, ToolContext context) {
         Path executable = executable();
         if (executable == null) {
-            return CommandResult.notLaunched(
-                    "没有配置可执行文件路径，请填写 config.properties 里的 " + executableKey());
+            String key = executableKey();
+            return CommandResult.notLaunched(key == null || key.isBlank()
+                    ? "没有可执行文件路径可用"
+                    : "没有配置可执行文件路径，请填写 config.properties 里的 " + key);
         }
 
         // listener 只包一次：子进程输出和拼参数时的提醒都走它，包两个的话两条路的顺序无法保证
@@ -84,8 +87,10 @@ public abstract class AbstractCliTool implements Tool {
     /** 可执行文件路径；没配置返回 null，由 execute 统一报错，这里不抛异常 */
     protected abstract Path executable();
 
-    /** 配置项名，没配路径时提示用 */
-    protected abstract String executableKey();
+    /** 配置项名，executable() 返回 null 时提示用；使用固定路径的工具无需覆写 */
+    protected String executableKey() {
+        return null;
+    }
 
     /**
      * 参数拼装（不含可执行文件本身）。

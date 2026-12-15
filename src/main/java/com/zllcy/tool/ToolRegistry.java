@@ -2,6 +2,7 @@ package com.zllcy.tool;
 
 import com.zllcy.config.Config;
 import com.zllcy.config.SettingSection;
+import com.zllcy.update.ToolUpdater;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -58,6 +59,18 @@ public final class ToolRegistry {
             sections.addAll(provider.settings());
         }
         return List.copyOf(sections);
+    }
+
+    /** 汇总所有工具声明的更新器，交给主界面/更新管理器；更新器 id 重复由更新管理器检查 */
+    public List<ToolUpdater> updaters() {
+        List<ToolUpdater> all = new ArrayList<>();
+        for (ToolProvider provider : providers) {
+            List<ToolUpdater> declared = provider.updaters();
+            if (declared != null) {
+                all.addAll(declared);
+            }
+        }
+        return List.copyOf(all);
     }
 
     /**

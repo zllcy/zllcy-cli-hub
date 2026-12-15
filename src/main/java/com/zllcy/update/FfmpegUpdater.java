@@ -1,0 +1,119 @@
+package com.zllcy.update;
+
+import com.zllcy.config.Config;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+/**
+ * ffmpeg 更新：从 gyan.dev 的 release 构建更新安装目录里的 ffmpeg 相关文件。
+ * <p>
+ * 不引入 7z 解压依赖，选 essentials 的 zip 包；把包内 {@code bin/} 目录整体解压到
+ * 目标目录（默认 {@code bin/ffmpeg}）。
+ *
+ * @author zllcy
+ */
+public final class FfmpegUpdater implements ToolUpdater {
+
+    public static final String RELEASE_VERSION_URL =
+            "https://www.gyan.dev/ffmpeg/builds/release-version";
+    public static final String DOWNLOAD_URL =
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+
+    private static final List<String> REQUIRED = List.of("ffmpeg.exe", "ffprobe.exe");
+
+    private final Path dir;
+
+    /** @param dir ffmpeg 安装目录（相对路径按程序启动目录解析） */
+    public FfmpegUpdater(Path dir) {
+        this.dir = Objects.requireNonNull(dir, "dir").toAbsolutePath().normalize();
+    }
+
+    @Override
+    public String id() {
+        return "ffmpeg";
+    }
+
+    @Override
+    public String name() {
+        return "ffmpeg";
+    }
+
+    @Override
+    public UpdateStatus check(Config config, UpdateEnvironment env) throws Exception {
+        Path ffmpeg = dir.resolve("ffmpeg.exe");
+        Path ffprobe = dir.resolve("ffprobe.exe");
+        boolean complete = Files.isRegularFile(ffmpeg) && Files.isRegularFile(ffprobe);
+        String current = readInstalledVersion(ffmpeg, env);
+
+        String rawLatest = env.transport().getText(RELEASE_VERSION_URL, config);
+        String latest = latestFromText(rawLatest);
+        if (latest.isEmpty()) {
+            throw new IOException("ffmpeg 版本接口没有返回版本号");
+        }
+        String currentVersion = current == null ? "" : current;
+        if (!complete || currentVersion.isEmpty() || VersionCompare.isNewer(currentVersion, latest)) {
+            String message = !complete ? "ffmpeg.exe 或 ffprobe.exe 不完整，将重新下载" : "";
+            return UpdateStatus.available(id(), name(), currentVersion, latest,
+                    DOWNLOAD_URL, message);
+        }
+        return UpdateStatus.upToDate(id(), name(), currentVersion, latest);
+    }
+
+    @Override
+    public void install(UpdateStatus status, Config config, UpdateEnvironment env, Consumer<String> log)
+            throws Exception {
+        if (status == null || !status.updateAvailable()) {
+            throw new IOException("ffmpeg 没有可用的更新");
+        }
+        Path tempDir = Files.createTempDirectory("zllcy-cli-hub-update-");
+        try {
+            Path zip = tempDir.resolve("ffmpeg-release-essentials.zip");
+            UpdateFiles.download(env.transport(), DOWNLOAD_URL, config, zip, name(), log);
+            String prefix = UpdateFiles.findDirectoryPrefix(zip, REQUIRED);
+            log.accept("[更新] 正在解压 ffmpeg 到 " + dir);
+            try {
+                UpdateFiles.extractDirectory(zip, dir, prefix);
+            } catch (IOException e) {
+                throw new IOException("无法解压到 " + dir + "：" + e.getMessage()
+                        + "（若 ffmpeg 正在运行，请先结束相关任务后重试）", e);
+            }
+            if (!Files.isRegularFile(dir.resolve("ffmpeg.exe"))
+                    || !Files.isRegularFile(dir.resolve("ffprobe.exe"))) {
+                throw new IOException("解压完成，但 " + dir + " 里缺少 ffmpeg.exe 或 ffprobe.exe");
+            }
+            log.accept("[更新] ffmpeg 已更新到 " + status.latestVersion());
+        } finally {
+            UpdateFiles.deleteTree(tempDir);
+        }
+    }
+
+    private String readInstalledVersion(Path ffmpeg, UpdateEnvironment env) {
+        if (!Files.isRegularFile(ffmpeg)) {
+            return null;
+        }
+        try {
+            List<String> lines = env.versions().run(ffmpeg, List.of("-version"));
+            String parsed = VersionParsers.firstMatch(lines, "ffmpeg version\\s+([^\\s-]+)", 1);
+            return parsed == null ? null : VersionCompare.normalize(parsed);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static String latestFromText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        String first = trimmed.split("\\s+")[0];
+        return VersionCompare.normalize(first);
+    }
+}
