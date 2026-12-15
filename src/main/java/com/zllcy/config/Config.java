@@ -2,18 +2,21 @@ package com.zllcy.config;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.function.Consumer;
 
 /**
- * 配置，构造后状态不再变，交给各个 Downloader 共用。只管怎么解释配置值，
- * 「从哪读、怎么写」全在 {@link ConfigStore}（两层：classpath 模板 + 工作目录下的同名文件）。
+ * 配置快照，构造后状态不再变，交给各个工具共用。
+ * <p>
+ * 它只知道怎么解释配置值（文本、路径、字符集），不硬编码具体工具的键：
+ * 工具按自己的键来读，新增工具不需要改这个类。「从哪读、怎么写」在 {@link ConfigStore}，
+ * 配置项定义在 {@link SettingsSchema}。
  *
  * @author zllcy
  */
@@ -21,165 +24,95 @@ public final class Config {
 
     private static final Charset DEFAULT_OUTPUT_CHARSET = StandardCharsets.UTF_8;
 
-    private final Path tdlExe;
-    private final Path ytdlpExe;
-    private final Path denoExe;
-    private final Path ffmpegDir;
-    private final Path outDir;
-    private final Path youtubeCookies;
-    private final Path bilibiliCookies;
-    private final String proxy;
-    private final String outputTemplate;
-    private final Charset ytdlpCharset;
-    private final Charset tdlCharset;
+    private final Properties props;
+    private final Map<String, Charset> charsets;
     private final List<String> warnings;
 
     /**
-     * 包内可见而不是 private：自检要拿现造的 Properties 直接建 Config，验证「存盘 → 读回 → 解释成路径」
-     * 整条链路；对外仍只经 {@link #load()} 拿实例。
+     * 用给定属性和配置项定义构造。字符集项在构造时统一校验，坏值退回 UTF-8 并攒进
+     * {@link #warnings()}，由加载方送到用户看得见的地方。
      */
-    Config(Properties props) {
+    public Config(Properties props, SettingsSchema schema) {
+        Objects.requireNonNull(props, "props");
+        Objects.requireNonNull(schema, "schema");
+
+        Properties copy = new Properties();
+        copy.putAll(props);
+        this.props = copy;
+
         List<String> warnings = new ArrayList<>();
-        this.tdlExe = path(props, "tdl.path");
-        this.ytdlpExe = path(props, "ytdlp.path");
-        this.denoExe = path(props, "ytdlp.deno");
-        this.ffmpegDir = path(props, "ytdlp.ffmpeg");
-        this.youtubeCookies = path(props, "ytdlp.cookies.youtube");
-        this.bilibiliCookies = path(props, "ytdlp.cookies.bilibili");
-        this.proxy = text(props, "proxy.url");
-        this.outputTemplate = orDefault(text(props, "output.template"), "%(title)s [%(id)s].%(ext)s");
-        this.ytdlpCharset = charset(props, "ytdlp.charset", DEFAULT_OUTPUT_CHARSET, warnings);
-        this.tdlCharset = charset(props, "tdl.charset", DEFAULT_OUTPUT_CHARSET, warnings);
-        this.outDir = outDir(props);
+        Map<String, Charset> resolved = new HashMap<>();
+        for (SettingField field : schema.fields()) {
+            if (field.kind() != SettingKind.CHARSET) {
+                continue;
+            }
+            String value = text(field.key());
+            if (value == null || value.isEmpty()) {
+                resolved.put(field.key(), DEFAULT_OUTPUT_CHARSET);
+                continue;
+            }
+            try {
+                resolved.put(field.key(), Charset.forName(value));
+            } catch (IllegalArgumentException e) {
+                warnings.add("[警告] " + field.key() + " 的值 " + value
+                        + " 不是有效字符集，改用 " + DEFAULT_OUTPUT_CHARSET.name());
+                resolved.put(field.key(), DEFAULT_OUTPUT_CHARSET);
+            }
+        }
+        this.charsets = Map.copyOf(resolved);
         this.warnings = List.copyOf(warnings);
     }
 
-    public static Config load() {
-        return load(ConfigStore.standard());
-    }
-
-    /** 用指定的 store 加载；界面注入过 store 就必须走这个，否则重新加载会绕开它读到别处去 */
     public static Config load(ConfigStore store) {
-        return new Config(store.effective());
+        return new Config(store.effective(), store.schema());
     }
 
     /**
-     * 加载时攒下来的问题（目前只有字符集配错）。这里不打印：Config 不知道前端是命令行还是界面，
-     * 也不知道自己在哪个线程上被建，由加载方负责送到用户看得见的地方。
+     * 加载时攒下来的问题（目前只有字符集配错）。这里不打印：Config 不知道自己在哪个线程上被建，
+     * 由加载方负责送到用户看得见的地方（界面会写进日志区）。
      */
     public List<String> warnings() {
         return warnings;
     }
 
-    /**
-     * 该站点用哪个 cookies 文件；没配置或文件不存在时返回 null（不带 cookies 继续下载）。
-     *
-     * @param warn 文件配了却不在时说话的口子。走调用方通道而不是自己打印——本方法在 worker 线程上被调，
-     *             <b>不许抛异常</b>：抛上去会被兜成「内部错误」判失败
-     */
-    public Path cookieFor(String host, Consumer<String> warn) {
-        Objects.requireNonNull(warn, "warn");
-        Path file = cookiesOf(host);
-        if (file == null) {
-            return null;
-        }
-        if (!Files.isRegularFile(file)) {
-            warn.accept("[提示] cookies 文件不存在，本次不带 cookies: " + file);
-            return null;
-        }
-        return file;
-    }
-
-    private Path cookiesOf(String host) {
-        if (host == null) {
-            return null;
-        }
-        if (hostMatches(host, "youtube.com") || hostMatches(host, "youtu.be")
-                || hostMatches(host, "youtube-nocookie.com")) {
-            return youtubeCookies;
-        }
-        if (hostMatches(host, "bilibili.com") || hostMatches(host, "b23.tv")) {
-            return bilibiliCookies;
-        }
-        return null;
-    }
-
-    /** 按主机名匹配；{@code url.contains(...)} 会把路径或查询参数里带 "youtube" 的也算上 */
-    private static boolean hostMatches(String host, String domain) {
-        return host.equals(domain) || host.endsWith("." + domain);
-    }
-
-    private static Path outDir(Properties props) {
-        Path configured = path(props, "download.dir");
-        return configured != null ? configured
-                : Paths.get(System.getProperty("user.home"), "Downloads", "cmd-executor");
-    }
-
-    private static String text(Properties props, String key) {
+    /** 原始文本值，已 trim；未配置返回 null */
+    public String text(String key) {
         String value = props.getProperty(key);
         return value == null ? null : value.trim();
     }
 
-    private static String orDefault(String value, String fallback) {
+    /** 文本值，空或未配置时返回 fallback */
+    public String textOr(String key, String fallback) {
+        String value = text(key);
         return value == null || value.isEmpty() ? fallback : value;
     }
 
-    /** 空值返回 null，表示「关闭这个选项」 */
-    private static Path path(Properties props, String key) {
-        String value = text(props, key);
+    /** 路径值：空或未配置返回 null（表示关闭这一项）；相对路径按启动目录解析成绝对路径 */
+    public Path path(String key) {
+        String value = text(key);
         if (value == null || value.isEmpty()) {
             return null;
         }
         return Paths.get(value).toAbsolutePath().normalize();
     }
 
-    private static Charset charset(Properties props, String key, Charset fallback, List<String> warnings) {
-        String value = text(props, key);
+    /**
+     * 字符集值：在 schema 里声明为 {@link SettingKind#CHARSET} 的键返回构造时校验过的结果
+     * （坏值已退回 UTF-8）；未声明的键按普通值现解析，空则返回 UTF-8。
+     */
+    public Charset charset(String key) {
+        Charset resolved = charsets.get(key);
+        if (resolved != null) {
+            return resolved;
+        }
+        String value = text(key);
         if (value == null || value.isEmpty()) {
-            return fallback;
+            return DEFAULT_OUTPUT_CHARSET;
         }
         try {
             return Charset.forName(value);
         } catch (IllegalArgumentException e) {
-            // 不打印，攒进 warnings 交给加载方
-            warnings.add("[警告] " + key + " 的值 " + value + " 不是有效字符集，改用 " + fallback.name());
-            return fallback;
+            return DEFAULT_OUTPUT_CHARSET;
         }
-    }
-
-    public Path tdlExe() {
-        return tdlExe;
-    }
-
-    public Path ytdlpExe() {
-        return ytdlpExe;
-    }
-
-    public Path denoExe() {
-        return denoExe;
-    }
-
-    public Path ffmpegDir() {
-        return ffmpegDir;
-    }
-
-    public Path outDir() {
-        return outDir;
-    }
-
-    public String proxy() {
-        return proxy;
-    }
-
-    public String outputTemplate() {
-        return outputTemplate;
-    }
-
-    public Charset ytdlpCharset() {
-        return ytdlpCharset;
-    }
-
-    public Charset tdlCharset() {
-        return tdlCharset;
     }
 }

@@ -1,4 +1,4 @@
-package com.zllcy.download;
+package com.zllcy.tool.download;
 
 import java.net.URI;
 import java.util.Locale;

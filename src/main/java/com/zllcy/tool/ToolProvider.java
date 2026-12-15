@@ -1,0 +1,27 @@
+package com.zllcy.tool;
+
+import com.zllcy.config.Config;
+import com.zllcy.config.SettingSection;
+
+import java.util.List;
+
+/**
+ * 工具插件入口：声明工具自己的配置项，并用当前配置创建工具实例。
+ * <p>
+ * 新增工具时：实现一个 {@code Tool}（通常继承 {@link AbstractCliTool}）和一个本接口，
+ * 然后把实现类全名写进 {@code src/main/resources/META-INF/services/com.zllcy.tool.ToolProvider}。
+ * {@link ToolRegistry#load()} 会用 {@link java.util.ServiceLoader} 自动发现。
+ * <p>
+ * {@link #settings()} 只描述配置项（不依赖配置值），供配置对话框和写盘顺序使用；
+ * 默认值仍写在 {@code src/main/resources/config.properties} 里。
+ *
+ * @author zllcy
+ */
+public interface ToolProvider {
+
+    /** 本工具在配置对话框里占用的分组；没有独有配置就返回空列表 */
+    List<SettingSection> settings();
+
+    /** 用给定配置快照创建工具；一般返回单元素列表，也可一次提供多个工具 */
+    List<Tool> create(Config config);
+}

@@ -20,7 +20,7 @@ import java.util.Properties;
  * 配置的读写（{@link Config} 是纯值对象，碰文件的事都在这里）。
  * <p>
  * 两层，后者覆盖前者：classpath 里打进 jar 的模板，叠一份工作目录下的同名文件；
- * 「配置」对话框改的是第二层。
+ * 「配置」对话框改的是第二层。认识的键来自 {@link SettingsSchema}。
  *
  * @author zllcy
  */
@@ -28,36 +28,6 @@ public final class ConfigStore {
 
     private static final String RESOURCE_PATH = "/config.properties";
     private static final String LOCAL_FILE = "config.properties";
-
-    /** 一个分组；写文件的顺序和对话框里的分组都由它决定，两处不会各说各话 */
-    public static final class Section {
-
-        private final String title;
-        private final List<String> keys;
-
-        Section(String title, String... keys) {
-            this.title = title;
-            this.keys = Collections.unmodifiableList(java.util.Arrays.asList(keys));
-        }
-
-        public String title() {
-            return title;
-        }
-
-        public List<String> keys() {
-            return keys;
-        }
-    }
-
-    public static final List<Section> SECTIONS = List.of(
-            new Section("外部工具路径", "tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg"),
-            new Section("网络", "proxy.url"),
-            new Section("下载", "download.dir", "output.template"),
-            new Section("Cookies", "ytdlp.cookies.youtube", "ytdlp.cookies.bilibili"),
-            new Section("输出编码", "ytdlp.charset", "tdl.charset"));
-
-    /** 本工具认识的键；之外的键一律原样保留 */
-    public static final List<String> KEYS = allKeys();
 
     /** 保存结果，调用方据此决定跟用户说什么 */
     public enum Outcome {
@@ -70,20 +40,23 @@ public final class ConfigStore {
     }
 
     private final Path localFile;
+    private final SettingsSchema schema;
 
-    /** 工作目录下的 config.properties，命令行和界面都用它 */
-    public static ConfigStore standard() {
-        return new ConfigStore(Paths.get(LOCAL_FILE));
-    }
-
-    /** 指定覆盖文件位置；自检用它指向临时目录，不碰真正的 ./config.properties */
-    public ConfigStore(Path localFile) {
+    /**
+     * 指定覆盖文件位置与配置项定义；自检用它指向临时目录，不碰真正的 ./config.properties。
+     */
+    public ConfigStore(Path localFile, SettingsSchema schema) {
         this.localFile = localFile.toAbsolutePath().normalize();
+        this.schema = java.util.Objects.requireNonNull(schema, "schema");
     }
 
     /** 覆盖文件的绝对路径；对话框会显示它，让用户知道改的东西写到哪去了 */
     public Path localPath() {
         return localFile;
+    }
+
+    public SettingsSchema schema() {
+        return schema;
     }
 
     /** classpath 模板里的原始值；不做路径解析、不填默认值，界面要显示的就是文件里写的什么 */
@@ -172,14 +145,15 @@ public final class ConfigStore {
     private Properties normalize(Properties values, Properties carryOver) {
         Properties base = base();
         Properties result = new Properties();
+        List<String> known = schema.keys();
 
         for (String name : carryOver.stringPropertyNames()) {
-            if (!KEYS.contains(name)) {
+            if (!known.contains(name)) {
                 result.setProperty(name, carryOver.getProperty(name));
             }
         }
 
-        for (String key : KEYS) {
+        for (String key : known) {
             String value = text(values, key);
             if (!value.equals(text(base, key))) {
                 result.setProperty(key, value);
@@ -206,19 +180,20 @@ public final class ConfigStore {
     }
 
     /** 手写文本而不是 Properties.store()：后者会插一行时间戳、丢掉全部注释，文件以后就不好手改了 */
-    private static String render(Properties values) {
+    private String render(Properties values) {
         StringBuilder text = new StringBuilder();
-        text.append("# cmd-executor 本地覆盖配置\n")
+        text.append("# zllcy-cli-hub 本地覆盖配置\n")
                 .append("#\n")
                 .append("# 由界面里的「配置」对话框生成，只记录与内置默认不同的项。\n")
                 .append("# 删掉这个文件就完全跟随内置默认（src/main/resources/config.properties）。\n")
                 .append("# 路径仍建议用正斜杠 /，理由见内置默认文件开头的说明。\n");
 
-        for (Section section : SECTIONS) {
+        List<String> known = schema.keys();
+        for (SettingSection section : schema.sections()) {
             List<String> present = new ArrayList<>();
-            for (String key : section.keys()) {
-                if (values.containsKey(key)) {
-                    present.add(key);
+            for (SettingField field : section.fields()) {
+                if (values.containsKey(field.key())) {
+                    present.add(field.key());
                 }
             }
             if (present.isEmpty()) {
@@ -230,7 +205,7 @@ public final class ConfigStore {
 
         List<String> others = new ArrayList<>();
         for (String name : values.stringPropertyNames()) {
-            if (!KEYS.contains(name)) {
+            if (!known.contains(name)) {
                 others.add(name);
             }
         }
@@ -332,13 +307,5 @@ public final class ConfigStore {
     private static String text(Properties props, String key) {
         String value = props.getProperty(key);
         return value == null ? "" : value.trim();
-    }
-
-    private static List<String> allKeys() {
-        List<String> keys = new ArrayList<>();
-        for (Section section : SECTIONS) {
-            keys.addAll(section.keys());
-        }
-        return Collections.unmodifiableList(keys);
     }
 }

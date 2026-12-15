@@ -1,12 +1,16 @@
 package com.zllcy.task;
 
-import com.zllcy.download.DownloaderFactory;
+import com.zllcy.config.Config;
 import com.zllcy.process.CmdExecutorUtil;
 import com.zllcy.process.CommandListener;
 import com.zllcy.process.CommandResult;
+import com.zllcy.tool.Tool;
+import com.zllcy.tool.ToolContext;
+import com.zllcy.tool.ToolRouter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -14,13 +18,13 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 下载队列：单线程串行消费，一次跑一个任务——并发会让带宽互抢、日志交错、取消语义复杂一个数量级。
+ * 工具任务队列：单线程串行消费，一次跑一个任务——并发会让带宽互抢、日志交错、取消语义复杂一个数量级。
  * <p>
- * 不依赖任何 Swing 类型，可以脱离界面单独验证状态机。
+ * 不依赖任何界面类型，可以脱离界面单独验证状态机；输入交给 {@link ToolRouter} 决定用哪个工具。
  *
  * @author zllcy
  */
-public final class DownloadQueue {
+public final class TaskQueue {
 
     /**
      * 队列往界面投事件的出口。日志和「表格需要刷新」必须走同一个出口，
@@ -34,46 +38,53 @@ public final class DownloadQueue {
     }
 
     /**
-     * 不是 final：改完配置整份换掉（见 {@link #setFactory}）。volatile 足够——
-     * 两个读点（{@code add} 在 EDT、{@code execute} 在 worker）各读一次，拿到一致的引用。
+     * 路由与配置必须成对替换：工具实例是拿某份配置建出来的，ToolContext 也要拿到同一份，
+     * 否则会出现「工具按新配置、上下文按旧配置」的错位。整体换一个不可变引用即可原子切换。
      */
-    private volatile DownloaderFactory factory;
+    private record Runtime(ToolRouter router, Config config) {
+    }
+
+    private volatile Runtime runtime;
     private final Sink sink;
-    private final BlockingQueue<DownloadTask> queue = new LinkedBlockingQueue<>();
+    private final BlockingQueue<ToolTask> queue = new LinkedBlockingQueue<>();
     private final AtomicInteger counter = new AtomicInteger();
 
     /**
      * 杀进程树的单线程池：{@link CmdExecutorUtil#killTree} 要遍历整棵后代树逐个下手，不能占着
-     * EDT 做（调用点 {@link #cancel} 就在按钮监听器里）。daemon，关窗时没落完的一刀也不会吊住 JVM。
+     * 界面线程做（调用点 {@link #cancel} 就在按钮监听器里）。daemon，关窗时没落完的一刀也不会吊住 JVM。
      */
     private final ExecutorService killer = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "download-killer");
+        Thread thread = new Thread(runnable, "task-killer");
         thread.setDaemon(true);
         return thread;
     });
 
     private volatile Thread worker;
-    private volatile DownloadTask running;
+    private volatile ToolTask running;
 
-    public DownloadQueue(DownloaderFactory factory, Sink sink) {
-        this.factory = factory;
-        this.sink = sink;
+    public TaskQueue(ToolRouter router, Config config, Sink sink) {
+        this.runtime = new Runtime(Objects.requireNonNull(router, "router"),
+                Objects.requireNonNull(config, "config"));
+        this.sink = Objects.requireNonNull(sink, "sink");
     }
 
     /**
-     * 换一份下载器工厂。正在跑的任务已拿到自己的下载器，不受影响；排队中的任务轮到时用新工厂。
+     * 换一份路由和配置。正在跑的任务已拿到自己的工具，不受影响；排队中的任务轮到时用新配置。
      */
-    public void setFactory(DownloaderFactory factory) {
-        this.factory = factory;
+    public void setRouter(ToolRouter router, Config config) {
+        this.runtime = new Runtime(Objects.requireNonNull(router, "router"),
+                Objects.requireNonNull(config, "config"));
     }
 
     /**
      * 只入队，<b>不</b>启动 worker：何时开跑由调用方决定（界面在加完后立刻 start）。
      * 自检依赖这一点先把场景摆好再放行，否则每条断言都要和 worker 抢时序。
      */
-    public DownloadTask add(String url) {
-        DownloadTask task = new DownloadTask(
-                counter.incrementAndGet(), url, factory.getDownloader(url).name());
+    public ToolTask add(String rawInput) {
+        Tool tool = runtime.router().route(rawInput);
+        String input = tool == null ? rawInput.trim() : tool.normalizeInput(rawInput);
+        String toolName = tool == null ? "未匹配" : tool.name();
+        ToolTask task = new ToolTask(counter.incrementAndGet(), input, toolName);
         queue.add(task);
         sink.rowChanged();
         return task;
@@ -84,7 +95,7 @@ public final class DownloadQueue {
         if (worker != null) {
             return;
         }
-        worker = new Thread(this::runLoop, "download-worker");
+        worker = new Thread(this::runLoop, "task-worker");
         // daemon：worker 没来得及退出也不会吊住 JVM；子进程由关窗流程和 shutdown hook 显式杀
         worker.setDaemon(true);
         worker.start();
@@ -100,7 +111,7 @@ public final class DownloadQueue {
      *
      * @return 是否接受；已结束的任务返回 false
      */
-    public boolean cancel(DownloadTask task) {
+    public boolean cancel(ToolTask task) {
         TaskState state = task.state();
 
         if (state == TaskState.QUEUED) {
@@ -133,9 +144,9 @@ public final class DownloadQueue {
     /**
      * 把已结束的任务重新排到队尾，只有失败和已取消的能重试。
      * <p>
-     * 和 {@link #cancel} 一样是「查了再改」，靠调用方（EDT 上的按钮监听器）单线程串行才成立。
+     * 和 {@link #cancel} 一样是「查了再改」，靠调用方（界面线程上的按钮监听器）单线程串行才成立。
      */
-    public boolean retry(DownloadTask task) {
+    public boolean retry(ToolTask task) {
         TaskState state = task.state();
         if (state != TaskState.FAILED && state != TaskState.CANCELED) {
             return false;
@@ -156,14 +167,14 @@ public final class DownloadQueue {
     /** 取消所有未完成的任务，返回取消掉的个数 */
     public int cancelAll() {
         // 先摘干净再逐个取消：边遍历 queue 边 remove 会抛 ConcurrentModificationException
-        List<DownloadTask> queued = new ArrayList<>();
+        List<ToolTask> queued = new ArrayList<>();
         queue.drainTo(queued);
-        for (DownloadTask task : queued) {
+        for (ToolTask task : queued) {
             task.markCanceled();
         }
 
         int count = queued.size();
-        DownloadTask current = running;
+        ToolTask current = running;
         if (current != null && cancel(current)) {
             count++;
         }
@@ -176,7 +187,7 @@ public final class DownloadQueue {
      * 线程池可能已经没了，只能当场杀完。
      */
     public void killRunningNow() {
-        DownloadTask current = running;
+        ToolTask current = running;
         if (current == null) {
             return;
         }
@@ -197,7 +208,7 @@ public final class DownloadQueue {
     private void runLoop() {
         try {
             while (true) {
-                DownloadTask task = queue.take();
+                ToolTask task = queue.take();
                 // take 和 execute 之间用户可能点了取消，这里必须再查一次状态
                 if (task.state() != TaskState.QUEUED) {
                     continue;
@@ -209,18 +220,25 @@ public final class DownloadQueue {
         }
     }
 
-    private void execute(DownloadTask task) {
+    private void execute(ToolTask task) {
         running = task;
         task.markRunning();
-        sink.log("===== #" + task.seq() + " 开始（" + task.tool() + "）: " + task.url() + " =====");
+        sink.log("===== #" + task.seq() + " 开始（" + task.tool() + "）: " + task.input() + " =====");
         sink.rowChanged();
 
         CommandResult result;
-        try {
-            result = factory.getDownloader(task.url()).download(task.url(), listenerFor(task));
-        } catch (RuntimeException e) {
-            // 下载器内部抛异常也不能让 worker 线程死掉，否则整个队列永远停摆
-            result = CommandResult.notLaunched("内部错误: " + e);
+        Runtime current = runtime;
+        Tool tool = current.router().route(task.input());
+        if (tool == null) {
+            result = CommandResult.notLaunched("没有工具能处理这个输入");
+        } else {
+            try {
+                ToolContext context = new ToolContext(current.config(), listenerFor(task));
+                result = tool.execute(task.input(), context);
+            } catch (RuntimeException e) {
+                // 工具内部抛异常也不能让 worker 线程死掉，否则整个队列永远停摆
+                result = CommandResult.notLaunched("内部错误: " + e);
+            }
         }
         task.setProcess(null);
 
@@ -242,7 +260,7 @@ public final class DownloadQueue {
         sink.rowChanged();
     }
 
-    private CommandListener listenerFor(DownloadTask task) {
+    private CommandListener listenerFor(ToolTask task) {
         return new CommandListener() {
 
             @Override
@@ -259,7 +277,7 @@ public final class DownloadQueue {
             @Override
             public void onStarted(Process process) {
                 task.setProcess(process);
-                // 堵住「进程已起、EDT 还没拿到 Process 就点了取消」的窗口：
+                // 堵住「进程已起、界面线程还没拿到 Process 就点了取消」的窗口：
                 // 那一刻 task.process() 仍是 null，cancel() 是空操作，这里补上
                 if (task.isCancelRequested()) {
                     CmdExecutorUtil.killTree(process);

@@ -1,4 +1,4 @@
-package com.zllcy.download;
+package com.zllcy.tool;
 
 import com.zllcy.config.Config;
 import com.zllcy.process.CmdExecutorUtil;
@@ -10,24 +10,38 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * 下载器的公共骨架：拼命令 -> 执行 -> 返回结果。用模板方法固定住这条骨架，
- * 参数拼装由子类各自实现（两个下载器的命令完全不同）。
+ * 命令行工具的公共骨架：拼命令 -> 执行 -> 返回结果。用模板方法固定住这条骨架，
+ * 具体参数拼装由子类各自实现。
+ * <p>
+ * 新工具继承它通常只需要实现：{@link #executable()}、{@link #executableKey()}、
+ * {@link #buildArgs(String, Consumer)}、{@link #charset()}；有进度输出就再覆写
+ * {@link #progressParser()}。
  *
  * @author zllcy
  */
-public abstract class AbstractDownloader implements Downloader {
+public abstract class AbstractCliTool implements Tool {
 
+    private final ToolDescriptor descriptor;
+
+    /** 构造时注入的配置快照；测试用的假工具可以传 null（不会读配置） */
     protected final Config config;
 
-    protected AbstractDownloader(Config config) {
+    protected AbstractCliTool(ToolDescriptor descriptor, Config config) {
+        this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
         this.config = config;
     }
 
     @Override
-    public final CommandResult download(String url, CommandListener listener) {
+    public final ToolDescriptor descriptor() {
+        return descriptor;
+    }
+
+    @Override
+    public final CommandResult execute(String input, ToolContext context) {
         Path executable = executable();
         if (executable == null) {
             return CommandResult.notLaunched(
@@ -35,21 +49,16 @@ public abstract class AbstractDownloader implements Downloader {
         }
 
         // listener 只包一次：子进程输出和拼参数时的提醒都走它，包两个的话两条路的顺序无法保证
-        CommandListener decorated = reportProgress(listener, progressParser());
+        CommandListener decorated = reportProgress(context.listener(), progressParser());
 
         List<String> command = new ArrayList<>();
         command.add(executable.toString());
-        command.addAll(buildArgs(url, decorated::onOutput));
+        command.addAll(buildArgs(input, decorated::onOutput));
         return CmdExecutorUtil.execute(command, charset(), decorated);
     }
 
-    @Override
-    public final String name() {
-        return toolName();
-    }
-
     /**
-     * 解析输出里的进度并转发给调用方（输出格式是下载器的知识，界面不解析）。
+     * 解析输出里的进度并转发给调用方（输出格式是工具自己的知识，界面不解析）。
      * <p>
      * onStarted 必须转发：漏了它界面拿不到 Process，取消会静默失效。
      */
@@ -72,26 +81,24 @@ public abstract class AbstractDownloader implements Downloader {
         };
     }
 
-    /** 可执行文件路径；没配置返回 null，由 download 统一报错，这里不抛异常 */
+    /** 可执行文件路径；没配置返回 null，由 execute 统一报错，这里不抛异常 */
     protected abstract Path executable();
 
     /** 配置项名，没配路径时提示用 */
     protected abstract String executableKey();
 
-    /** 工具名，见 {@link Downloader#name()} */
-    protected abstract String toolName();
-
     /**
-     * 参数拼装（不含可执行文件本身），选项在前、URL 放最后。
+     * 参数拼装（不含可执行文件本身）。
      *
-     * @param warn 有话要跟用户说时用（如「配了 cookies 但文件不在」）；这一步拿不到进度和 Process
+     * @param input 已由 {@link #normalizeInput(String)} 规整过的输入
+     * @param warn  有话要跟用户说时用（如「配了 cookies 但文件不在」）；这一步拿不到进度和 Process
      */
-    protected abstract List<String> buildArgs(String url, Consumer<String> warn);
+    protected abstract List<String> buildArgs(String input, Consumer<String> warn);
 
     /** 子进程输出的解码字符集 */
     protected abstract Charset charset();
 
-    /** 进度解析方式，默认解析不出来；有进度输出的下载器覆写 */
+    /** 进度解析方式，默认解析不出来；有进度输出的工具覆写 */
     protected ProgressParser progressParser() {
         return ProgressParser.NONE;
     }

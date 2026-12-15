@@ -1,0 +1,656 @@
+/* zllcy-cli-hub 界面样式 —— 开发者工具风格 */
+
+.root {
+    -fx-font-size: 13px;
+}
+
+.root-pane {
+    -fx-background-color: #F1F5F9;
+}
+
+.content-area {
+    -fx-background-color: transparent;
+}
+
+/* ---------- 按钮 ---------- */
+
+.button {
+    -fx-cursor: hand;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 6 14 6 14;
+    -fx-font-size: 12.5px;
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #334155;
+    -fx-border-color: #CBD5E1;
+}
+
+.button:focused {
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.30), 6, 0, 0, 0);
+}
+
+.primary-button {
+    -fx-background-color: #2563EB;
+    -fx-border-color: #2563EB;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+
+.primary-button:hover {
+    -fx-background-color: #1D4ED8;
+    -fx-border-color: #1D4ED8;
+}
+
+.primary-button:pressed {
+    -fx-background-color: #1E40AF;
+    -fx-border-color: #1E40AF;
+}
+
+.secondary-button {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-text-fill: #334155;
+}
+
+.secondary-button:hover {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #94A3B8;
+}
+
+.secondary-button:pressed {
+    -fx-background-color: #F1F5F9;
+}
+
+.danger-button {
+    -fx-background-color: #FEF2F2;
+    -fx-border-color: #FECACA;
+    -fx-text-fill: #B91C1C;
+}
+
+.danger-button:hover {
+    -fx-background-color: #FEE2E2;
+    -fx-border-color: #FCA5A5;
+}
+
+.danger-button:pressed {
+    -fx-background-color: #FECACA;
+}
+
+.ghost-button {
+    -fx-background-color: transparent;
+    -fx-border-color: #334155;
+    -fx-text-fill: #CBD5E1;
+    -fx-padding: 6 16 6 16;
+}
+
+.ghost-button:hover {
+    -fx-background-color: #1E293B;
+    -fx-border-color: #475569;
+    -fx-text-fill: #FFFFFF;
+}
+
+.ghost-button:pressed {
+    -fx-background-color: #334155;
+}
+
+.button.link-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0 4 0 4;
+    -fx-text-fill: #2563EB;
+    -fx-font-size: 12px;
+    -fx-effect: null;
+}
+
+.button.link-button:hover {
+    -fx-underline: true;
+    -fx-text-fill: #1D4ED8;
+}
+
+/* ---------- 顶部品牌栏 ---------- */
+
+.app-header {
+    -fx-background-color: linear-gradient(to right, #0B1220, #111C33);
+    -fx-border-color: transparent transparent #1E293B transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.app-logo {
+    -fx-effect: dropshadow(gaussian, rgba(56, 189, 248, 0.35), 10, 0, 0, 0);
+}
+
+.app-title {
+    -fx-text-fill: #F8FAFC;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.app-subtitle {
+    -fx-text-fill: #7DD3FC;
+    -fx-font-size: 10.5px;
+}
+
+/* ---------- 卡片 ---------- */
+
+.card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.06), 10, 0, 0, 2);
+}
+
+.input-card {
+    -fx-padding: 14 16 14 16;
+}
+
+.card-header {
+    -fx-padding: 10 14 8 14;
+    -fx-border-color: transparent transparent #E2E8F0 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.card-title {
+    -fx-text-fill: #0F172A;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.card-kicker {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-font-family: "Consolas";
+}
+
+.card-meta {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+}
+
+/* ---------- 输入区 ---------- */
+
+.input-area {
+    -fx-font-size: 13px;
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 1;
+    -fx-prompt-text-fill: #94A3B8;
+    -fx-highlight-fill: #BFDBFE;
+    -fx-highlight-text-fill: #0F172A;
+}
+
+.input-area .content {
+    -fx-background-color: #F8FAFC;
+    -fx-background-radius: 7;
+    -fx-padding: 8 10 8 10;
+}
+
+.input-area:focused {
+    -fx-border-color: #2563EB;
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.14), 8, 0, 0, 0);
+}
+
+.input-area:focused .content {
+    -fx-background-color: #FFFFFF;
+}
+
+.action-row {
+    -fx-padding: 2 0 0 0;
+}
+
+/* ---------- 任务表格 ---------- */
+
+.table-view {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 0 0 10 10;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-table-cell-border-color: transparent;
+}
+
+.table-view:focused {
+    -fx-background-color: #FFFFFF;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: transparent transparent #E2E8F0 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-size: 34px;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 0 10 0 10;
+}
+
+.table-view .table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #F1F5F9 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-cell-size: 40px;
+}
+
+.table-view .table-row-cell:odd {
+    -fx-background-color: #FBFCFE;
+}
+
+.table-view .table-row-cell:hover {
+    -fx-background-color: #F8FAFC;
+}
+
+.table-view .table-row-cell:selected {
+    -fx-background-color: #EFF6FF;
+}
+
+.table-view .table-row-cell:selected:hover {
+    -fx-background-color: #E0ECFF;
+}
+
+.table-view .table-row-cell:empty {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.table-view .table-cell {
+    -fx-padding: 0 10 0 10;
+    -fx-alignment: CENTER_LEFT;
+    -fx-border-color: transparent;
+    -fx-font-size: 12px;
+    -fx-text-fill: #334155;
+}
+
+.table-view .table-row-cell:selected .table-cell {
+    -fx-text-fill: #334155;
+}
+
+.table-view .placeholder .label {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 12.5px;
+}
+
+.input-cell {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 12px;
+    -fx-text-fill: #1E293B;
+}
+
+.message-cell {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11.5px;
+}
+
+.tool-chip {
+    -fx-background-color: #EEF2FF;
+    -fx-background-radius: 6;
+    -fx-text-fill: #4338CA;
+    -fx-font-family: "Consolas";
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+}
+
+.state-pill {
+    -fx-background-radius: 999;
+    -fx-padding: 3 10 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.state-queued {
+    -fx-background-color: #F1F5F9;
+    -fx-text-fill: #475569;
+}
+
+.state-running {
+    -fx-background-color: #DBEAFE;
+    -fx-text-fill: #1D4ED8;
+}
+
+.state-canceling {
+    -fx-background-color: #FEF3C7;
+    -fx-text-fill: #B45309;
+}
+
+.state-succeeded {
+    -fx-background-color: #DCFCE7;
+    -fx-text-fill: #15803D;
+}
+
+.state-failed {
+    -fx-background-color: #FEE2E2;
+    -fx-text-fill: #B91C1C;
+}
+
+.state-canceled {
+    -fx-background-color: #F1F5F9;
+    -fx-text-fill: #94A3B8;
+}
+
+.task-progress {
+    -fx-pref-height: 7px;
+    -fx-min-height: 7px;
+    -fx-max-height: 7px;
+    -fx-accent: #2563EB;
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.task-progress .track {
+    -fx-background-color: #E2E8F0;
+    -fx-background-radius: 999;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+}
+
+.task-progress .bar {
+    -fx-background-color: linear-gradient(to right, #38BDF8, #2563EB);
+    -fx-background-radius: 999;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.task-progress:indeterminate .bar {
+    -fx-background-color: #3B82F6;
+}
+
+.progress-text {
+    -fx-font-size: 11px;
+    -fx-text-fill: #1E293B;
+    -fx-font-family: "Consolas";
+}
+
+/* ---------- 终端日志区 ---------- */
+
+.main-split {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.main-split > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 4 0 4 0;
+}
+
+.terminal-card {
+    -fx-background-color: #0B1220;
+    -fx-background-radius: 10;
+    -fx-border-color: #1E293B;
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.16), 12, 0, 0, 3);
+}
+
+.terminal-header {
+    -fx-padding: 10 14 8 14;
+    -fx-border-color: transparent transparent #1E293B transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.terminal-title {
+    -fx-text-fill: #F8FAFC;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.terminal-kicker {
+    -fx-text-fill: #475569;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-font-family: "Consolas";
+}
+
+.terminal-status {
+    -fx-text-fill: #34D399;
+    -fx-font-size: 11px;
+}
+
+.log-area {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 12px;
+    -fx-text-fill: #E2E8F0;
+    -fx-control-inner-background: #0B1220;
+    -fx-background-color: #0B1220;
+    -fx-background-radius: 0 0 10 10;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-highlight-fill: #2563EB;
+    -fx-highlight-text-fill: #FFFFFF;
+    -fx-prompt-text-fill: #64748B;
+}
+
+.log-area:focused {
+    -fx-background-color: #0B1220;
+    -fx-border-color: transparent;
+    -fx-effect: null;
+}
+
+.log-area .scroll-pane {
+    -fx-background-color: #0B1220;
+}
+
+.log-area .content {
+    -fx-background-color: #0B1220;
+    -fx-background-radius: 0 0 10 10;
+    -fx-padding: 10 14 10 14;
+}
+
+.log-area .scroll-bar {
+    -fx-background-color: #0B1220;
+}
+
+.log-area .scroll-bar .track {
+    -fx-background-color: #0B1220;
+    -fx-border-color: transparent;
+}
+
+.log-area .scroll-bar .thumb {
+    -fx-background-color: #334155;
+    -fx-background-radius: 4;
+}
+
+.log-area .scroll-bar .increment-button,
+.log-area .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.log-area .scroll-bar .increment-arrow,
+.log-area .scroll-bar .decrement-arrow {
+    -fx-background-color: #475569;
+}
+
+.log-area .corner {
+    -fx-background-color: #0B1220;
+}
+
+/* ---------- 底部状态栏 ---------- */
+
+.status-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1 0 0 0;
+}
+
+.status-text {
+    -fx-text-fill: #475569;
+    -fx-font-size: 11.5px;
+}
+
+.status-meta {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 10.5px;
+    -fx-font-family: "Consolas";
+}
+
+/* ---------- 配置对话框 ---------- */
+
+.config-root {
+    -fx-background-color: #F1F5F9;
+}
+
+.config-header {
+    -fx-background-color: linear-gradient(to right, #0B1220, #111C33);
+    -fx-border-color: transparent transparent #1E293B transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.config-title {
+    -fx-text-fill: #F8FAFC;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.config-path {
+    -fx-font-weight: bold;
+    -fx-text-fill: #CBD5E1;
+    -fx-font-size: 12px;
+}
+
+.config-hint {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 11.5px;
+}
+
+.config-scroll {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.config-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.config-section {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 14 16 16 16;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.05), 10, 0, 0, 2);
+}
+
+.config-section-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+    -fx-font-size: 14px;
+    -fx-border-color: #2563EB;
+    -fx-border-width: 0 0 0 3;
+    -fx-padding: 0 0 0 8;
+}
+
+.field-name {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1E293B;
+    -fx-font-size: 12.5px;
+}
+
+.field-key {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 11px;
+    -fx-font-family: "Consolas";
+}
+
+.field-hint {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11.5px;
+}
+
+.text-field {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 7 10 7 10;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: #0F172A;
+    -fx-prompt-text-fill: #94A3B8;
+}
+
+.text-field:focused {
+    -fx-border-color: #2563EB;
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.16), 6, 0, 0, 0);
+}
+
+.combo-box-base {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 0;
+    -fx-font-size: 12.5px;
+}
+
+.combo-box-base:focused {
+    -fx-border-color: #2563EB;
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.16), 6, 0, 0, 0);
+}
+
+.combo-box-base .text-field {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 7 8 7 10;
+    -fx-effect: null;
+}
+
+.combo-box-base .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 10 0 6;
+}
+
+.combo-box-base .arrow {
+    -fx-background-color: #64748B;
+}
+
+.combo-box-base .list-cell {
+    -fx-text-fill: #0F172A;
+    -fx-background-color: transparent;
+    -fx-padding: 7 8 7 10;
+}
+
+.upload-box {
+    -fx-border-color: #94A3B8;
+    -fx-border-style: dashed;
+    -fx-border-radius: 8;
+    -fx-background-color: #F8FAFC;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+
+.upload-box:hover {
+    -fx-border-color: #2563EB;
+    -fx-background-color: #EFF6FF;
+}
+
+.upload-text {
+    -fx-text-fill: #1E293B;
+    -fx-font-size: 12.5px;
+}
+
+.placeholder {
+    -fx-text-fill: #64748B;
+}
+
+.upload-box:hover .placeholder {
+    -fx-text-fill: #2563EB;
+}
+
+.config-buttons {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1 0 0 0;
+}

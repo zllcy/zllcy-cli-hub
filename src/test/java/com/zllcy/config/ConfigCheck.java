@@ -1,5 +1,8 @@
 package com.zllcy.config;
 
+import com.zllcy.tool.ToolRegistry;
+import com.zllcy.tool.download.YtdlpTool;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -28,7 +31,7 @@ public final class ConfigCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        Path root = Files.createTempDirectory("cmd-executor-check");
+        Path root = Files.createTempDirectory("zllcy-cli-hub-check");
         try {
             // 每个用例一个独立目录：共用一个文件的话，前一个用例写进去的值会被后一个读到
             checkSchemaCoversTemplate(tempDir(root, "schema"));
@@ -44,6 +47,7 @@ public final class ConfigCheck {
             checkManagedUpload(tempDir(root, "managed-upload"));
             checkFfmpegUpload(tempDir(root, "ffmpeg-upload"));
             checkWarningsNeverReachStdout(tempDir(root, "silent"));
+            checkDuplicateKeysRejected(tempDir(root, "duplicate"));
         } catch (IllegalStateException e) {
             // 内置模板读不到（资源没拷进输出目录）后面每条都跑不下去；补一条收尾，免得打出一堆堆栈
             System.out.println("  FAIL  后续检查无法继续：" + e.getMessage());
@@ -59,7 +63,7 @@ public final class ConfigCheck {
         }
     }
 
-    /** 模板里的每个键界面都得能改到：加了项却忘了加进 KEYS 的话，这一项在界面上根本不显示 */
+    /** 模板里的每个键界面都得能改到；反过来界面声明的每个键也得在模板里有默认值 */
     private static void checkSchemaCoversTemplate(Path dir) {
         System.out.println("[键表覆盖模板]");
         Properties base;
@@ -70,9 +74,16 @@ public final class ConfigCheck {
             ok("读到了内置模板（" + e.getMessage() + "）", false);
             return;
         }
-        ok("模板里的键都被界面认识" + missing(base),
-                ConfigStore.KEYS.containsAll(base.keySet()));
-        ok("输出模板这一项在键表里", ConfigStore.KEYS.contains("output.template"));
+        SettingsSchema schema = schema();
+        ok("模板里的键都被界面认识" + missing(base, schema),
+                schema.keys().containsAll(base.keySet()));
+        ok("界面声明的键在模板里都有默认值" + extra(base, schema),
+                base.keySet().containsAll(schema.keys()));
+        ok("输出模板这一项在键表里", schema.keys().contains("output.template"));
+        ok("通用分组排在最前（代理、通用），后面跟各工具分组",
+                schema.sections().get(0).title().equals("网络")
+                        && schema.sections().get(1).title().equals("通用")
+                        && schema.sections().size() > 2);
     }
 
     /** 存下去再读回来逐键比对；各种会被 Properties 转义规则咬到的值都过一遍 */
@@ -97,7 +108,7 @@ public final class ConfigCheck {
     }
 
     /**
-     * 反斜杠路径要一路走到 {@link Config} 的 getter 上：光比 Properties 字面量不够，
+     * 反斜杠路径要一路走到 {@link Config} 的解释上：光比 Properties 字面量不够，
      * 这里走完整的「存盘 → 读回 → 解释成路径」。
      */
     private static void checkPathSurvivesIntoConfig(Path dir) throws Exception {
@@ -109,8 +120,9 @@ public final class ConfigCheck {
         edited.setProperty("tdl.path", "C:\\Software\\tdl\\tdl.exe");
         store.save(edited);
 
-        Config config = new Config(store.effective());
-        is("tdl.path 反斜杠原样保留", config.tdlExe(), Paths.get("C:\\Software\\tdl\\tdl.exe"));
+        Config config = Config.load(store);
+        is("tdl.path 反斜杠原样保留", config.path("tdl.path"),
+                Paths.get("C:\\Software\\tdl\\tdl.exe"));
     }
 
     /**
@@ -202,7 +214,7 @@ public final class ConfigCheck {
         Path file = dir.resolve("bom.properties");
         Files.writeString(file, (char) 0xFEFF + "tdl.charset=GBK\n", StandardCharsets.UTF_8);
 
-        ConfigStore store = new ConfigStore(file);
+        ConfigStore store = new ConfigStore(file, schema());
         is("BOM 被剥掉了，键名没被污染", store.local().getProperty("tdl.charset"), "GBK");
     }
 
@@ -214,8 +226,8 @@ public final class ConfigCheck {
         edited.setProperty("ytdlp.charset", "NOT-A-CHARSET");
         store.save(edited);
 
-        Config config = new Config(store.effective());
-        is("字符集退回默认的 UTF-8", config.ytdlpCharset(), StandardCharsets.UTF_8);
+        Config config = Config.load(store);
+        is("字符集退回默认的 UTF-8", config.charset("ytdlp.charset"), StandardCharsets.UTF_8);
         ok("攒下一条警告，且点明了是哪个键" + config.warnings(),
                 config.warnings().size() == 1 && config.warnings().get(0).contains("ytdlp.charset"));
     }
@@ -232,17 +244,17 @@ public final class ConfigCheck {
         Properties edited = store.effective();
         edited.setProperty("ytdlp.cookies.youtube", missing.toString());
         store.save(edited);
-        Config config = new Config(store.effective());
+        YtdlpTool tool = new YtdlpTool(Config.load(store));
 
         List<String> said = new ArrayList<>();
         // 这两个「期望 null」不能走 is()：它拿 expected.equals(actual) 比，期望值传 null 会空指针
         ok("文件不存在时返回 null（不带 cookies 继续下）",
-                config.cookieFor("www.youtube.com", said::add) == null);
+                tool.cookieFor("www.youtube.com", said::add) == null);
         ok("说了一句话，且带上具体是哪个文件" + said,
                 said.size() == 1 && said.get(0).contains("没有这个文件"));
 
         // 反方向：没配 cookies 的站点本来就该保持安静
-        ok("站点没配 cookies 时也返回 null", config.cookieFor("example.com", said::add) == null);
+        ok("站点没配 cookies 时也返回 null", tool.cookieFor("example.com", said::add) == null);
         is("而且一句话都不说", said.size(), 1);
 
         // 文件真的在：既要用它，也不能吭声
@@ -252,7 +264,7 @@ public final class ConfigCheck {
         withFile.setProperty("ytdlp.cookies.youtube", present.toString());
         store.save(withFile);
 
-        Config second = new Config(store.effective());
+        YtdlpTool second = new YtdlpTool(Config.load(store));
         is("文件在就把它拿出来", second.cookieFor("www.youtube.com", said::add),
                 present.toAbsolutePath().normalize());
         is("还是不吭声", said.size(), 1);
@@ -272,8 +284,8 @@ public final class ConfigCheck {
 
         Config[] holder = new Config[1];
         String printed = captureStdout(() -> {
-            holder[0] = new Config(store.effective());
-            holder[0].cookieFor("www.youtube.com", line -> { });
+            holder[0] = Config.load(store);
+            new YtdlpTool(holder[0]).cookieFor("www.youtube.com", line -> { });
         });
 
         // 先确认警告确实产生了，否则下面那条会因为「本来就什么都没发生」而假绿
@@ -282,26 +294,26 @@ public final class ConfigCheck {
     }
 
     /**
-     * 受管文件的落地规则：按配置键换成固定路径（bin/、cookies/ 下），复制覆盖。走的是界面上同一个
-     * {@link ManagedFiles#install}，只是目标换成临时目录——界面那边目标是启动目录的相对路径，不能测。
+     * 受管文件的落地规则由各工具通过 schema 声明；这里验声明的内容和 {@link ManagedFiles#install}
+     * 的复制逻辑，只是目标换成临时目录——界面那边目标是启动目录的相对路径，不能测。
      */
     private static void checkManagedUpload(Path dir) throws Exception {
         System.out.println("[受管文件上传]");
+        SettingsSchema schema = schema();
 
-        is("YouTube cookies 的落地路径", ManagedFiles.of("ytdlp.cookies.youtube").path(),
+        is("YouTube cookies 的落地路径", schema.field("ytdlp.cookies.youtube").managed().path(),
                 "cookies/cookies-youtube.txt");
-        is("B 站 cookies 的落地路径", ManagedFiles.of("ytdlp.cookies.bilibili").path(),
+        is("B 站 cookies 的落地路径", schema.field("ytdlp.cookies.bilibili").managed().path(),
                 "cookies/cookies-bilibili.txt");
-        is("tdl 的落地路径", ManagedFiles.of("tdl.path").path(), "bin/tdl.exe");
-        is("yt-dlp 的落地路径", ManagedFiles.of("ytdlp.path").path(), "bin/yt-dlp.exe");
-        is("deno 的落地路径", ManagedFiles.of("ytdlp.deno").path(), "bin/deno.exe");
+        is("tdl 的落地路径", schema.field("tdl.path").managed().path(), "bin/tdl.exe");
+        is("yt-dlp 的落地路径", schema.field("ytdlp.path").managed().path(), "bin/yt-dlp.exe");
+        is("deno 的落地路径", schema.field("ytdlp.deno").managed().path(), "bin/deno.exe");
         is("ffmpeg 的落地路径（仍是个目录，--ffmpeg-location 要的就是目录）",
-                ManagedFiles.of("ytdlp.ffmpeg").path(), "bin/ffmpeg");
-        // 期望 null 不能走 is()：它拿 expected.equals(actual) 比，期望值传 null 会空指针
-        ok("普通配置项不受管（也就是不会长出上传框）", ManagedFiles.of("proxy.url") == null);
-        ok("没见过的站点不受管", ManagedFiles.of("ytdlp.cookies.weibo") == null);
+                schema.field("ytdlp.ffmpeg").managed().path(), "bin/ffmpeg");
+        ok("普通配置项不受管（也就是不会长出上传框）", !schema.field("proxy.url").isManaged());
+        ok("没见过的配置键返回 null", schema.field("ytdlp.cookies.weibo") == null);
         // 相对路径按程序启动目录解析；两层是布局要求，可执行文件/凭据不摊在根目录
-        Path managed = Paths.get(ManagedFiles.of("ytdlp.cookies.youtube").path());
+        Path managed = Paths.get(schema.field("ytdlp.cookies.youtube").managed().path());
         ok("落地路径是相对路径", !managed.isAbsolute());
         is("落在子目录里", managed.getNameCount(), 2);
 
@@ -341,11 +353,12 @@ public final class ConfigCheck {
      */
     private static void checkFfmpegUpload(Path dir) throws Exception {
         System.out.println("[ffmpeg 目录型上传]");
-        ManagedFiles.Entry entry = ManagedFiles.of("ytdlp.ffmpeg");
+        ManagedSpec entry = schema().field("ytdlp.ffmpeg").managed();
 
         ok("这一项是目录型（清单里写着要装哪些文件）", entry.directory());
         is("清单就是要装的那两个", entry.contents(), List.of("ffmpeg.exe", "ffprobe.exe"));
-        ok("单文件项没有清单，走的还是原来那条路", ManagedFiles.of("ytdlp.path").contents().isEmpty());
+        ok("单文件项没有清单，走的还是原来那条路",
+                schema().field("ytdlp.path").managed().contents().isEmpty());
 
         Path flat = tempDir(dir, "flat");
         writeFixture(flat.resolve("ffmpeg.exe"), "new-ffmpeg");
@@ -354,7 +367,7 @@ public final class ConfigCheck {
         writeFixture(flat.resolve("ffplay.exe"), "player");
 
         // present＝「现在就绪了没有」，只影响显示（配置里的值原样保存）；目录型还要清单里几个都齐
-        ManagedFiles.Entry fileEntry = ManagedFiles.of("ytdlp.path");
+        ManagedSpec fileEntry = schema().field("ytdlp.path").managed();
         ok("空值 = 没就绪", !ManagedFiles.present(fileEntry, ""));
         ok("指着一个不存在的文件 = 没就绪",
                 !ManagedFiles.present(fileEntry, dir.resolve("sub-没这个.exe").toString()));
@@ -444,8 +457,33 @@ public final class ConfigCheck {
 
         // 分派入口：单文件项拿到的还是单文件那条路——写的是目标文件本身，不会把 bin/xxx 当目录建
         Path single = dir.resolve("single").resolve("yt-dlp.exe");
-        ManagedFiles.install(ManagedFiles.of("ytdlp.path"), flat.resolve("ffplay.exe"), single);
+        ManagedFiles.install(fileEntry, flat.resolve("ffplay.exe"), single);
         is("单文件项仍走单文件那条", Files.readString(single, StandardCharsets.UTF_8), "player");
+    }
+
+    /** 两个工具声明了同一个配置键要在建 schema 时就炸，而不是界面里出现两行同键控件 */
+    private static void checkDuplicateKeysRejected(Path dir) {
+        System.out.println("[配置键不能重复]");
+        List<SettingSection> sections = List.of(
+                SettingSection.of("A", SettingField.text("dup.key", "a", "")),
+                SettingSection.of("B", SettingField.text("dup.key", "b", "")));
+        boolean thrown = false;
+        try {
+            SettingsSchema.of(sections);
+        } catch (IllegalStateException e) {
+            thrown = e.getMessage().contains("dup.key");
+        }
+        ok("同一配置键声明两次会被拒绝", thrown);
+
+        SettingsSchema schema = schema();
+        ok("受管项只能是 FILE / DIR 类型", schema.field("tdl.path").isManaged());
+        boolean badManaged = false;
+        try {
+            new SettingField("bad.key", "坏", "", SettingKind.TEXT, ManagedSpec.file("bin/x", "x"));
+        } catch (IllegalArgumentException e) {
+            badManaged = true;
+        }
+        ok("TEXT 类型挂受管规则会被拒绝", badManaged);
     }
 
     /** 跑一段会抛 IOException 的动作，抛了返回异常消息，没抛返回 null */
@@ -485,18 +523,32 @@ public final class ConfigCheck {
         Files.writeString(file, content, StandardCharsets.UTF_8);
     }
 
-    private static ConfigStore store(Path dir) {
-        return new ConfigStore(dir.resolve("config.properties"));
+    private static SettingsSchema schema() {
+        return SettingsSchema.of(ToolRegistry.load().settings());
     }
 
-    private static String missing(Properties base) {
+    private static ConfigStore store(Path dir) {
+        return new ConfigStore(dir.resolve("config.properties"), schema());
+    }
+
+    private static String missing(Properties base, SettingsSchema schema) {
         List<String> missing = new ArrayList<>();
         for (Object key : base.keySet()) {
-            if (!ConfigStore.KEYS.contains(key)) {
+            if (!schema.keys().contains(key)) {
                 missing.add(String.valueOf(key));
             }
         }
         return missing.isEmpty() ? "" : "（漏了 " + String.join(", ", missing) + "）";
+    }
+
+    private static String extra(Properties base, SettingsSchema schema) {
+        List<String> extra = new ArrayList<>();
+        for (String key : schema.keys()) {
+            if (!base.containsKey(key)) {
+                extra.add(key);
+            }
+        }
+        return extra.isEmpty() ? "" : "（模板里缺 " + String.join(", ", extra) + "）";
     }
 
     /** 取文件里真正是配置项的那些行，注释和空行不算 */

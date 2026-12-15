@@ -2,134 +2,106 @@ package com.zllcy.ui;
 
 import com.zllcy.config.ConfigStore;
 import com.zllcy.config.ManagedFiles;
+import com.zllcy.config.ManagedSpec;
+import com.zllcy.config.SettingField;
+import com.zllcy.config.SettingKind;
+import com.zllcy.config.SettingSection;
+import com.zllcy.config.SettingsSchema;
+import javafx.collections.FXCollections;
+import javafx.event.EventTarget;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JDialog;
-import javax.swing.JFileChooser;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
-import javax.swing.TransferHandler;
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.Window;
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.UnsupportedFlavorException;
-import java.awt.dnd.DnDConstants;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.charset.Charset;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 /**
  * 配置对话框。改的是工作目录下的覆盖文件，不动打进 jar 的模板。
  * <p>
+ * 表单按 {@link ConfigStore#schema()} 自动生成：内置通用项和各工具声明的配置项都从同一份定义来，
+ * 加新工具时这里不用改。
+ * <p>
  * 显示<b>原始值</b>而非解析后的值：{@code download.dir} 留空就显示空，而不是解析出来的
- * {@code ~/Downloads/cmd-executor}——后者一保存就把那个路径钉死了。
+ * {@code ~/Downloads/zllcy-cli-hub}——后者一保存就把那个路径钉死了。
  *
  * @author zllcy
  */
-public final class ConfigDialog extends JDialog {
-
-    private enum Kind {
-        /** 可执行文件或 cookies 文件 */
-        FILE,
-        /** 目录 */
-        DIR,
-        /** 普通文本 */
-        TEXT,
-        /** 字符集名，用下拉框 */
-        CHARSET
-    }
-
-    /** 一行配置。key 是真正的配置键，label/hint 只用于显示 */
-    private static final class Field {
-
-        final String key;
-        final String label;
-        final String hint;
-        final Kind kind;
-
-        Field(String key, String label, String hint, Kind kind) {
-            this.key = key;
-            this.label = label;
-            this.hint = hint;
-            this.kind = kind;
-        }
-    }
-
-    private static final Field[] FIELDS = {
-            new Field("tdl.path", "tdl.exe",
-                    "下载 Telegram 链接用的可执行文件；拖进框里或点框选择＝更新 bin/ 下这份", Kind.FILE),
-            new Field("ytdlp.path", "yt-dlp.exe",
-                    "其它站点都落到它；拖进框里或点框选择＝更新 bin/ 下这份", Kind.FILE),
-            new Field("ytdlp.deno", "deno.exe",
-                    "下 YouTube 需要。留空 = 不加 --js-runtimes；拖进框里或点框选择＝更新 bin/ 下这份", Kind.FILE),
-            new Field("ytdlp.ffmpeg", "ffmpeg 目录",
-                    "合并音视频、嵌封面。留空 = 不加 --ffmpeg-location；拖进框里＝更新 bin/ffmpeg/", Kind.DIR),
-
-            new Field("proxy.url", "代理地址", "留空 = 不走代理。例：socks5://localhost:7897", Kind.TEXT),
-
-            new Field("download.dir", "下载目录", "留空 = ~/Downloads/cmd-executor", Kind.DIR),
-            new Field("output.template", "文件名模板", "%(title)s 标题、%(id)s 视频 ID、%(ext)s 扩展名", Kind.TEXT),
-
-            new Field("ytdlp.cookies.youtube", "YouTube cookies",
-                    "留空或文件不存在 = 不带 cookies；拖进框里或点框选择，会复制到 cookies/ 下", Kind.FILE),
-            new Field("ytdlp.cookies.bilibili", "B 站 cookies",
-                    "留空或文件不存在 = 不带 cookies；拖进框里或点框选择，会复制到 cookies/ 下", Kind.FILE),
-
-            new Field("ytdlp.charset", "yt-dlp 输出编码", "中文乱码时改成 GBK", Kind.CHARSET),
-            new Field("tdl.charset", "tdl 输出编码", "tdl 是 Go 程序，一般保持 UTF-8", Kind.CHARSET),
-    };
+public final class ConfigDialog extends Stage {
 
     private static final String[] CHARSET_CHOICES = {"UTF-8", "GBK", "GB18030"};
 
     private final ConfigStore store;
-    private final Map<String, JTextField> textFields = new HashMap<>();
-    private final Map<String, JComboBox<String>> charsetBoxes = new HashMap<>();
-    private final Map<String, UploadBox> uploadBoxes = new HashMap<>();
+    final Map<String, TextField> textFields = new HashMap<>();
+    final Map<String, ComboBox<String>> charsetBoxes = new HashMap<>();
+    final Map<String, UploadBox> uploadBoxes = new HashMap<>();
     private final Properties base;
 
     private boolean saved;
 
     public ConfigDialog(Window owner, ConfigStore store) {
-        super(owner, "配置", ModalityType.APPLICATION_MODAL);
         this.store = store;
         this.base = store.base();
+
+        if (owner != null) {
+            initOwner(owner);
+        }
+        initModality(Modality.APPLICATION_MODAL);
+        setTitle("配置");
 
         Properties effective = store.effective();
         Properties local = store.local();
 
-        setLayout(new BorderLayout());
-        add(buildHeader(), BorderLayout.NORTH);
-        add(buildForm(effective, local), BorderLayout.CENTER);
-        add(buildButtons(), BorderLayout.SOUTH);
+        BorderPane root = new BorderPane();
+        root.getStyleClass().add("config-root");
+        root.setTop(buildHeader());
+        root.setCenter(buildForm(effective, local));
+        root.setBottom(buildButtons());
 
-        pack();
-        setMinimumSize(new Dimension(getWidth(), getHeight()));
-        setLocationRelativeTo(owner);
+        Scene scene = new Scene(root, 900, 680);
+        URL css = ConfigDialog.class.getResource("/app.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        setScene(scene);
+        setMinWidth(760);
+        setMinHeight(520);
         // 不指望从 owner 继承图标：owner 为 null 时（自检里就是）照样是默认图标
         AppIcon.applyTo(this);
     }
@@ -139,93 +111,115 @@ public final class ConfigDialog extends JDialog {
         return saved;
     }
 
-    private JLabel buildHeader() {
-        JLabel header = new JLabel("<html>保存到：<b>" + escapeHtml(store.localPath().toString())
-                + "</b><br><font color='gray' size='-2'>"
-                + "只写入与内置默认不同的项；标 * 的是当前已被本地覆盖文件改过的项；"
-                + "相对路径按程序启动目录解析；上传框里的文件不在就显示成空，拖一份进去即可"
-                + "</font></html>");
-        header.setBorder(BorderFactory.createEmptyBorder(8, 10, 4, 10));
+    private VBox buildHeader() {
+        Label title = new Label("配置");
+        title.getStyleClass().add("config-title");
+        Label path = new Label("保存到：" + store.localPath());
+        path.getStyleClass().add("config-path");
+        Label hint = new Label("只写入与内置默认不同的项；标 * 的是当前已被本地覆盖文件改过的项；"
+                + "相对路径按程序启动目录解析；上传框里的文件不在就显示成空，拖一份进去即可");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("config-hint");
+        VBox header = new VBox(3, title, path, hint);
+        header.getStyleClass().add("config-header");
+        header.setPadding(new Insets(16, 20, 14, 20));
         return header;
     }
 
-    private JPanel buildForm(Properties effective, Properties local) {
-        JPanel form = new JPanel();
-        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
-        form.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+    private ScrollPane buildForm(Properties effective, Properties local) {
+        VBox form = new VBox(14);
+        form.getStyleClass().add("config-form");
+        form.setPadding(new Insets(16, 20, 16, 20));
 
-        for (ConfigStore.Section section : ConfigStore.SECTIONS) {
-            JPanel group = new JPanel(new GridBagLayout());
-            group.setBorder(BorderFactory.createTitledBorder(section.title()));
-            for (String key : section.keys()) {
-                Field field = fieldOf(key);
-                if (field != null) {
-                    addRow(group, field, effective, local.containsKey(key));
-                }
+        for (SettingSection section : store.schema().sections()) {
+            VBox group = new VBox(10);
+            group.getStyleClass().add("config-section");
+            group.setPadding(new Insets(14, 16, 16, 16));
+            Label title = new Label(section.title());
+            title.getStyleClass().add("config-section-title");
+            GridPane rows = new GridPane();
+            rows.setHgap(14);
+            rows.setVgap(12);
+            ColumnConstraints labelCol = new ColumnConstraints();
+            labelCol.setMinWidth(260);
+            labelCol.setPrefWidth(280);
+            ColumnConstraints controlCol = new ColumnConstraints();
+            controlCol.setHgrow(Priority.ALWAYS);
+            controlCol.setFillWidth(true);
+            ColumnConstraints extraCol = new ColumnConstraints();
+            rows.getColumnConstraints().addAll(labelCol, controlCol, extraCol);
+
+            int row = 0;
+            for (SettingField field : section.fields()) {
+                addRow(rows, row++, field, effective, local.containsKey(field.key()));
             }
-            form.add(group);
-            form.add(Box.createVerticalStrut(4));
+            group.getChildren().addAll(title, rows);
+            form.getChildren().add(group);
         }
-        return form;
+
+        ScrollPane scroll = new ScrollPane(form);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("config-scroll");
+        return scroll;
     }
 
-    /** 一行最多四列：0 标签、1 输入控件（吃掉多余宽度）、2「浏览…」；受管行 1-3 整块是上传框 */
-    private void addRow(JPanel group, Field field, Properties effective, boolean overridden) {
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.insets = new Insets(2, 4, 2, 4);
-        constraints.anchor = GridBagConstraints.WEST;
+    /** 一行最多三列：0 标签、1 输入控件（吃掉多余宽度）、2「浏览…」；受管行 1-2 整块是上传框 */
+    private void addRow(GridPane group, int row, SettingField field, Properties effective,
+                        boolean overridden) {
+        String idKey = idKey(field.key());
+        Node rowLabel = label(field, overridden, idKey);
+        group.add(rowLabel, 0, row);
 
-        constraints.gridx = 0;
-        constraints.weightx = 0;
-        constraints.fill = GridBagConstraints.NONE;
-        JLabel rowLabel = label(field, overridden);
-        group.add(rowLabel, constraints);
-
-        constraints.gridx = 1;
-        constraints.weightx = 1;
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        String value = effective.getProperty(field.key, "");
-        // 建控件和登记必须挨着写：漏登记的话 map 是空的，保存和恢复默认都空指针
-        JTextField textField = null;
-        UploadBox uploadBox = null;
-        ManagedFiles.Entry managed = ManagedFiles.of(field.key);
-        if (managed != null) {
-            constraints.gridwidth = 3;
-            uploadBox = new UploadBox(field, managed, value);
-            uploadBoxes.put(field.key, uploadBox);
-            group.add(uploadBox, constraints);
-        } else if (field.kind == Kind.CHARSET) {
-            JComboBox<String> box = charsetBox(value);
-            charsetBoxes.put(field.key, box);
-            group.add(box, constraints);
-        } else {
-            textField = new JTextField(value, 46);
-            textFields.put(field.key, textField);
-            group.add(textField, constraints);
+        String value = effective.getProperty(field.key(), "");
+        if (field.isManaged()) {
+            UploadBox uploadBox = new UploadBox(field, field.managed(), value);
+            uploadBox.setId("ctl-" + idKey);
+            uploadBoxes.put(field.key(), uploadBox);
+            group.add(uploadBox, 1, row, 2, 1);
+            installDrop(rowLabel, field);
+            installDropDeep(uploadBox, field);
+            return;
         }
 
-        constraints.gridx = 2;
-        constraints.weightx = 0;
-        constraints.fill = GridBagConstraints.NONE;
-        JButton browse = null;
-        if (textField != null && (field.kind == Kind.FILE || field.kind == Kind.DIR)) {
-            browse = browseButton(field, textField);
-            group.add(browse, constraints);
+        if (field.kind() == SettingKind.CHARSET) {
+            ComboBox<String> box = charsetBox(value);
+            box.setId("ctl-" + idKey);
+            box.setMaxWidth(Double.MAX_VALUE);
+            charsetBoxes.put(field.key(), box);
+            group.add(box, 1, row, 2, 1);
+            return;
         }
 
-        // 行里每个控件都装同一个接收器：拖到标签、输入框、按钮还是上传框上，都算这一行收到文件
-        if (field.kind == Kind.FILE || field.kind == Kind.DIR) {
+        TextField textField = new TextField(value);
+        textField.setId("ctl-" + idKey);
+        textField.setMaxWidth(Double.MAX_VALUE);
+        textFields.put(field.key(), textField);
+        group.add(textField, 1, row);
+
+        Button browse = null;
+        if (field.kind() == SettingKind.FILE || field.kind() == SettingKind.DIR) {
+            browse = new Button("浏览…");
+            browse.setId("browse-" + idKey);
+            browse.getStyleClass().add("secondary-button");
+            browse.setOnAction(event -> browse(field));
+            group.add(browse, 2, row);
             installDrop(rowLabel, field);
             installDrop(textField, field);
             installDrop(browse, field);
-            installDropDeep(uploadBox, field);
         }
     }
 
-    private static JLabel label(Field field, boolean overridden) {
-        return new JLabel("<html><b>" + escapeHtml(field.label) + (overridden ? " *" : "")
-                + "</b> <font color='gray' size='-2'>" + escapeHtml(field.key) + "</font>"
-                + "<br><font color='gray' size='-2'>" + escapeHtml(field.hint) + "</font></html>");
+    private static Node label(SettingField field, boolean overridden, String idKey) {
+        Label name = new Label(field.label() + (overridden ? " *" : ""));
+        name.getStyleClass().add("field-name");
+        Label key = new Label(field.key());
+        key.getStyleClass().add("field-key");
+        Label hint = new Label(field.hint());
+        hint.getStyleClass().add("field-hint");
+        hint.setWrapText(true);
+        VBox box = new VBox(2, name, key, hint);
+        box.setId("label-" + idKey);
+        return box;
     }
 
     /**
@@ -233,86 +227,181 @@ public final class ConfigDialog extends JDialog {
      * <p>
      * 空值<b>不</b>设选中项：否则框里显示成列表第一项 UTF-8，一保存就把「留空跟随默认」的项钉死。
      */
-    private JComboBox<String> charsetBox(String value) {
-        JComboBox<String> box = new JComboBox<>(CHARSET_CHOICES);
+    private ComboBox<String> charsetBox(String value) {
+        ComboBox<String> box = new ComboBox<>(FXCollections.observableArrayList(CHARSET_CHOICES));
         box.setEditable(true);
         if (!value.isEmpty()) {
-            box.setSelectedItem(value);
+            box.setValue(value);
+            box.getEditor().setText(value);
         }
         return box;
     }
 
-    private JButton browseButton(Field field, JTextField target) {
-        JButton button = new JButton("浏览…");
-        button.addActionListener(e -> browse(field, target));
-        return button;
+    static String idKey(String key) {
+        return key.replaceAll("[^A-Za-z0-9]", "-");
     }
 
-    private void browse(Field field, JTextField target) {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(field.label);
-        chooser.setFileSelectionMode(field.kind == Kind.DIR
-                ? JFileChooser.DIRECTORIES_ONLY : JFileChooser.FILES_ONLY);
-
-        String current = target.getText().trim();
-        if (!current.isEmpty()) {
-            chooser.setSelectedFile(new File(current));
-        }
-
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+    private void browse(SettingField field) {
+        if (field.kind() == SettingKind.DIR) {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle(field.label());
+            applyInitialDirectory(chooser, currentValue(field));
+            File chosen = chooser.showDialog(this);
+            if (chosen != null) {
+                setPath(field, chosen);
+            }
             return;
         }
-        setPath(field, chooser.getSelectedFile());
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(field.label());
+        applyInitialFile(chooser, currentValue(field));
+        File chosen = chooser.showOpenDialog(this);
+        if (chosen != null) {
+            setPath(field, chosen);
+        }
+    }
+
+    private static void applyInitialDirectory(DirectoryChooser chooser, String current) {
+        if (current == null || current.isBlank()) {
+            return;
+        }
+        try {
+            Path path = Paths.get(current.trim());
+            if (java.nio.file.Files.isDirectory(path)) {
+                chooser.setInitialDirectory(path.toFile());
+            } else if (path.getParent() != null && java.nio.file.Files.isDirectory(path.getParent())) {
+                chooser.setInitialDirectory(path.getParent().toFile());
+            }
+        } catch (InvalidPathException ignored) {
+            // 路径非法就当没填初始位置
+        }
+    }
+
+    private static void applyInitialFile(FileChooser chooser, String current) {
+        if (current == null || current.isBlank()) {
+            return;
+        }
+        try {
+            Path path = Paths.get(current.trim());
+            if (java.nio.file.Files.isRegularFile(path) && path.getParent() != null) {
+                chooser.setInitialDirectory(path.getParent().toFile());
+                chooser.setInitialFileName(path.getFileName().toString());
+            } else if (java.nio.file.Files.isDirectory(path)) {
+                chooser.setInitialDirectory(path.toFile());
+            } else if (path.getParent() != null && java.nio.file.Files.isDirectory(path.getParent())) {
+                chooser.setInitialDirectory(path.getParent().toFile());
+                if (path.getFileName() != null) {
+                    chooser.setInitialFileName(path.getFileName().toString());
+                }
+            }
+        } catch (InvalidPathException ignored) {
+            // 路径非法就当没填初始位置
+        }
     }
 
     /** 把路径填进这一行的输入框；统一正斜杠：Windows 两种都认，配置文件既定写法是正斜杠 */
-    private void setPath(Field field, File file) {
-        textFields.get(field.key).setText(file.getAbsolutePath().replace('\\', '/'));
+    private void setPath(SettingField field, File file) {
+        textFields.get(field.key()).setText(file.getAbsolutePath().replace('\\', '/'));
     }
 
-    /** 把值写回界面：受管行是上传框，其余行是输入框 */
-    private void setValue(Field field, String value) {
-        UploadBox upload = uploadBoxes.get(field.key);
+    /** 把值写回界面：受管行是上传框，字符集是下拉框，其余行是输入框 */
+    void setValue(SettingField field, String value) {
+        UploadBox upload = uploadBoxes.get(field.key());
         if (upload != null) {
             upload.setValue(value);
-        } else {
-            textFields.get(field.key).setText(value);
+            return;
+        }
+        ComboBox<String> box = charsetBoxes.get(field.key());
+        if (box != null) {
+            if (value == null || value.isEmpty()) {
+                box.setValue(null);
+                box.getEditor().setText("");
+            } else {
+                box.setValue(value);
+                box.getEditor().setText(value);
+            }
+            return;
+        }
+        TextField textField = textFields.get(field.key());
+        if (textField != null) {
+            textField.setText(value == null ? "" : value);
         }
     }
 
     /** 点上传框时开文件选择框；选完是复制不是「指路径」，见 {@link #installUpload} */
-    private void upload(Field field, ManagedFiles.Entry entry) {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("上传 " + field.label);
-        // 目录型的项（ffmpeg）选文件夹或选里面的 exe 都行，解析规则两种都认
-        chooser.setFileSelectionMode(entry.directory()
-                ? JFileChooser.FILES_AND_DIRECTORIES : JFileChooser.FILES_ONLY);
-        String current = currentValue(field).trim();
-        if (!current.isEmpty()) {
-            chooser.setSelectedFile(new File(current));
-        }
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+    private void upload(SettingField field) {
+        ManagedSpec spec = field.managed();
+        if (spec.directory()) {
+            Alert choice = new Alert(Alert.AlertType.CONFIRMATION);
+            choice.initOwner(this);
+            choice.setTitle("上传 " + field.label());
+            choice.setHeaderText(null);
+            choice.setContentText("要上传整个文件夹，还是只选里面的"
+                    + String.join("、", spec.contents()) + "？");
+            ButtonType folder = new ButtonType("选择文件夹…", ButtonBar.ButtonData.OK_DONE);
+            ButtonType file = new ButtonType("选择文件…", ButtonBar.ButtonData.OTHER);
+            ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+            choice.getButtonTypes().setAll(folder, file, cancel);
+            Optional<ButtonType> picked = choice.showAndWait();
+            if (picked.isEmpty() || picked.get() == cancel) {
+                return;
+            }
+            if (picked.get() == folder) {
+                DirectoryChooser chooser = new DirectoryChooser();
+                chooser.setTitle("上传 " + field.label());
+                applyInitialDirectory(chooser, currentValue(field));
+                File chosen = chooser.showDialog(this);
+                if (chosen != null) {
+                    installUpload(field, spec, chosen);
+                }
+            } else {
+                FileChooser chooser = new FileChooser();
+                chooser.setTitle("上传 " + field.label());
+                applyInitialFile(chooser, currentValue(field));
+                File chosen = chooser.showOpenDialog(this);
+                if (chosen != null) {
+                    installUpload(field, spec, chosen);
+                }
+            }
             return;
         }
-        installUpload(field, entry, chooser.getSelectedFile());
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("上传 " + field.label());
+        applyInitialFile(chooser, currentValue(field));
+        File chosen = chooser.showOpenDialog(this);
+        if (chosen != null) {
+            installUpload(field, spec, chosen);
+        }
     }
 
     /** 拖放先问一句：误拖一下就换了手上这份文件。「重新选择」那条路不弹——文件框本身就得挑一下 */
-    private boolean confirmUpload(Field field, ManagedFiles.Entry entry, File source) {
-        Object[] options = {"替换", "取消"};
+    private boolean confirmUpload(SettingField field, ManagedSpec spec, File source) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(this);
+        alert.setTitle("上传 " + field.label());
+        alert.setHeaderText(null);
+        alert.setContentText(uploadAction(spec) + "，替换程序启动目录里现在这份？\n\n来源：" + source);
+        ButtonType replace = new ButtonType("替换", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(replace, cancel);
         // 默认落在「取消」上：这个框就是给误拖兜底的，回车不该直接把手上的文件换掉
-        int choice = JOptionPane.showOptionDialog(this,
-                uploadAction(entry) + "，替换程序启动目录里现在这份？\n\n来源：" + source,
-                "上传 " + field.label, JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE,
-                null, options, options[1]);
-        return choice == 0;
+        Node cancelButton = alert.getDialogPane().lookupButton(cancel);
+        if (cancelButton instanceof Button button) {
+            button.setDefaultButton(true);
+        }
+        Node replaceButton = alert.getDialogPane().lookupButton(replace);
+        if (replaceButton instanceof Button button) {
+            button.setDefaultButton(false);
+        }
+        Optional<ButtonType> choice = alert.showAndWait();
+        return choice.isPresent() && choice.get() == replace;
     }
 
     /** 确认框正文里「要干什么」的那半句：目录型是搬一套文件，单文件是复制成那个路径 */
-    private static String uploadAction(ManagedFiles.Entry entry) {
-        return entry.directory()
-                ? "把里面的 " + String.join("、", entry.contents()) + " 复制到 " + entry.path() + "/"
-                : "把文件复制成 " + entry.path();
+    private static String uploadAction(ManagedSpec spec) {
+        return spec.directory()
+                ? "把里面的 " + String.join("、", spec.contents()) + " 复制到 " + spec.path() + "/"
+                : "把文件复制成 " + spec.path();
     }
 
     /**
@@ -323,117 +412,68 @@ public final class ConfigDialog extends JDialog {
      *
      * @return 成没成（失败已经弹过错误框）
      */
-    private boolean installUpload(Field field, ManagedFiles.Entry entry, File source) {
-        Path target = Paths.get(entry.path());
+    private boolean installUpload(SettingField field, ManagedSpec spec, File source) {
+        Path target = Paths.get(spec.path());
         try {
             // 相对路径 = 程序启动目录，和 config.properties 同一个基准；配置里存的也是这个相对路径。
-            // 分派在 install(Entry, …)：目录型的项要按清单装一套，不能走单文件那条
-            ManagedFiles.install(entry, source.toPath(), target);
+            // 分派在 install(spec, …)：目录型的项要按清单装一套，不能走单文件那条
+            ManagedFiles.install(spec, source.toPath(), target);
         } catch (IOException e) {
             // 目标要写绝对路径：界面上只看得到相对路径，出错时得告诉他那是哪个目录
-            JOptionPane.showMessageDialog(this,
-                    "复制失败：" + e.getMessage()
-                            + "\n\n来源：" + source
-                            + "\n目标：" + target.toAbsolutePath().normalize()
-                            + "\n（目录不可写、文件正被别的程序占用、磁盘空间不足都会走到这里）",
-                    "上传失败", JOptionPane.ERROR_MESSAGE);
+            showError("上传失败", "复制失败：" + e.getMessage()
+                    + "\n\n来源：" + source
+                    + "\n目标：" + target.toAbsolutePath().normalize()
+                    + "\n（目录不可写、文件正被别的程序占用、磁盘空间不足都会走到这里）");
             return false;
         }
-        setValue(field, entry.path());
+        setValue(field, spec.path());
         return true;
     }
 
-    /** 给这一行的控件装拖拽接收器；原来有处理器的（文本框自带，管字符串拖放和 Ctrl+C/V）留着转发 */
-    private void installDrop(JComponent component, Field field) {
-        if (component != null) {
-            component.setTransferHandler(new DropHandler(field, component.getTransferHandler()));
+    /** 自检用：跳过确认框直接执行受管上传，不弹任何窗口 */
+    boolean installUpload(String key, Path source) {
+        SettingField field = store.schema().field(key);
+        if (field == null || !field.isManaged()) {
+            return false;
         }
+        return installUpload(field, field.managed(), source.toFile());
     }
 
-    /** 连里面的每一件都装上：鼠标事件只落在最底下的控件上，不往父容器冒 */
-    private void installDropDeep(JComponent component, Field field) {
-        if (component == null) {
-            return;
-        }
-        installDrop(component, field);
-        for (Component child : component.getComponents()) {
-            if (child instanceof JComponent) {
-                installDropDeep((JComponent) child, field);
+    /** 把这一行要的拖拽接收器装到节点上；受管上传框连里面的文字和按钮都装 */
+    private void installDropDeep(Node node, SettingField field) {
+        installDrop(node, field);
+        if (node instanceof javafx.scene.Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                installDropDeep(child, field);
             }
         }
     }
 
-    /**
-     * 受管行的上传框：点它或把文件拖进来，走的都是「复制到程序启动目录下的受管路径」
-     * （{@link #installUpload}）。
-     * <p>
-     * 值是值、显示是显示：<b>目标不在就显示成空的提示语</b>（哪怕配置里写着路径），保存仍写原值
-     */
-    private final class UploadBox extends JPanel {
-
-        private final Field field;
-        private final ManagedFiles.Entry entry;
-        private final JLabel text = new JLabel();
-        private final JPanel actions;
-        private final Color normalColor;
-
-        private String value;
-
-        UploadBox(Field field, ManagedFiles.Entry entry, String value) {
-            this.field = field;
-            this.entry = entry;
-            setLayout(new BorderLayout(8, 0));
-            setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createDashedBorder(Color.GRAY),
-                    BorderFactory.createEmptyBorder(4, 8, 4, 8)));
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            // 「只用得到哪几个文件」放 tooltip 而不是标签里：标签会被撑宽
-            setToolTipText("点此选择 " + entry.what() + "，也可以从资源管理器直接拖进来"
-                    + (entry.directory() ? "；会装里面的 " + String.join("、", entry.contents())
-                    + "（别的文件用不到）" : ""));
-
-            // 框和文字各接一手：鼠标事件不往父容器冒，点着文字时框收不到
-            MouseAdapter clickToChoose = new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    upload(UploadBox.this.field, UploadBox.this.entry);
+    private void installDrop(Node node, SettingField field) {
+        node.setOnDragOver(event -> {
+            if (event.getDragboard().hasFiles()) {
+                event.acceptTransferModes(TransferMode.COPY);
+            }
+            event.consume();
+        });
+        node.setOnDragDropped(event -> {
+            Dragboard board = event.getDragboard();
+            boolean success = false;
+            if (board.hasFiles()) {
+                List<File> files = board.getFiles();
+                if (files != null && !files.isEmpty()) {
+                    success = handleFiles(field, files, true);
                 }
-            };
-            addMouseListener(clickToChoose);
-            text.addMouseListener(clickToChoose);
-            normalColor = text.getForeground();
-
-            actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-            actions.setOpaque(false);
-            actions.add(linkButton("重新选择", e -> upload(UploadBox.this.field, UploadBox.this.entry)));
-            // 清空只是把这一项关掉，程序目录里已复制过去的那份文件不动
-            actions.add(linkButton("清除", e -> setValue("")));
-
-            add(text, BorderLayout.CENTER);
-            add(actions, BorderLayout.EAST);
-            setValue(value);
-        }
-
-        String value() {
-            return value;
-        }
-
-        void setValue(String value) {
-            this.value = value;
-            // 目标不在就当成空来显示，值本身照旧留着（保存写的还是原值）：空框 = 这块还没传东西
-            boolean set = ManagedFiles.present(entry, value);
-            text.setText(set ? value : "把 " + entry.what() + " 拖到这里，或点击选择");
-            // 提示语才用灰色；有值时用回原色，灰的像是禁用了
-            text.setForeground(set ? normalColor : Color.GRAY);
-            actions.setVisible(set);
-            revalidate();
-        }
+            }
+            event.setDropCompleted(success);
+            event.consume();
+        });
     }
 
-    /** 拒绝时弹一句；粘贴不弹，剪贴板里有文件时误按 Ctrl+V 是常事 */
-    private void refuseDrop(TransferHandler.TransferSupport support, String why) {
-        if (support.isDrop()) {
-            JOptionPane.showMessageDialog(this, why, "拖拽", JOptionPane.WARNING_MESSAGE);
+    /** 拒绝时弹一句（只认真拖拽，粘贴/程序调用不弹） */
+    private void refuseDrop(boolean isDrop, String why) {
+        if (isDrop) {
+            showWarning("拖拽", why);
         }
     }
 
@@ -441,172 +481,118 @@ public final class ConfigDialog extends JDialog {
      * 接住送进来的文件：受管行＝上传框那套（复制到受管路径），其余文件/目录行只填路径。
      * 数量或类型不对就提示一句，什么都不改。
      */
-    private final class DropHandler extends TransferHandler {
-
-        private final Field field;
-        /** 控件原本的处理器：非文件列表的活（粘贴、字符串拖放）原样转给它 */
-        private final TransferHandler original;
-
-        DropHandler(Field field, TransferHandler original) {
-            this.field = field;
-            this.original = original;
+    boolean handleFiles(SettingField field, List<File> files, boolean isDrop) {
+        if (files == null || files.isEmpty()) {
+            return false;
         }
-
-        @Override
-        public boolean canImport(TransferSupport support) {
-            if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                // 手势是「移动」时原样接受的话，资源管理器拖完会把源文件删掉，所以改收 COPY；
-                // 但源没提供 COPY 就不能硬设（setDropAction 对源动作之外的值会抛），粘贴形状也调不得
-                if (support.isDrop()
-                        && (support.getSourceDropActions() & DnDConstants.ACTION_COPY) != 0) {
-                    support.setDropAction(DnDConstants.ACTION_COPY);
-                }
-                return true;
-            }
-            return original != null && original.canImport(support);
+        if (field.kind() != SettingKind.FILE && field.kind() != SettingKind.DIR) {
+            // 文本、字符集行本来就没装拖拽接收器，这里再兜一层
+            return false;
         }
-
-        @Override
-        public boolean importData(TransferSupport support) {
-            if (!support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                return original != null && original.importData(support);
-            }
-            List<File> files = droppedFiles(support);
-            if (files == null || files.isEmpty()) {
-                return false;
-            }
-            ManagedFiles.Entry managed = ManagedFiles.of(field.key);
-            // 目录型要的是「一套文件」，多个一起拖是自然手势——拿第一个当入口，凑不齐在解析时报错；
-            // 单文件行只认一个
-            if ((managed == null || !managed.directory()) && files.size() != 1) {
-                refuseDrop(support, "一次只能拖一个文件（收到 " + files.size() + " 个）");
-                return false;
-            }
-            File file = files.get(0);
-            // 目录型两个形状都收（丢文件夹或里面的一个 exe），以 entry 为准而不是 Field.kind
-            boolean wantsDirectory = field.kind == Kind.DIR;
-            if (managed == null && wantsDirectory != file.isDirectory()) {
-                refuseDrop(support, "这一行要的是" + (wantsDirectory ? "目录" : "文件")
-                        + "，拖进来的是" + (wantsDirectory ? "文件" : "目录") + "：\n" + file);
-                return false;
-            }
-            if (managed != null) {
-                // 粘贴和拖放共用 importData 入口，而上传是写盘：只认真拖拽，
-                // 免得剪贴板里有文件时误按 Ctrl+V 就把 bin/ 或 cookies/ 里那份换了
-                return support.isDrop() && confirmUpload(field, managed, file) && installUpload(field, managed, file);
-            }
-            // 这条只改界面，粘进来的文件也照填
-            setPath(field, file);
-            return true;
+        ManagedSpec spec = field.managed();
+        // 目录型要的是「一套文件」，多个一起拖是自然手势——拿第一个当入口，凑不齐在解析时报错；
+        // 单文件行只认一个
+        if ((spec == null || !spec.directory()) && files.size() != 1) {
+            refuseDrop(isDrop, "一次只能拖一个文件（收到 " + files.size() + " 个）");
+            return false;
         }
-
-        /**
-         * 文本框的 Ctrl+C / Ctrl+V 经外观的输入映射也落在 TransferHandler 上（绑的就是
-         * "copy"/"paste"），不转给原来那个，配置框里的复制粘贴会全部失灵。
-         */
-        @Override
-        public void exportToClipboard(JComponent comp, Clipboard clip, int action) throws IllegalStateException {
-            if (original != null) {
-                original.exportToClipboard(comp, clip, action);
-            }
+        File file = files.get(0);
+        // 目录型两个形状都收（丢文件夹或里面的一个 exe），以 spec 为准而不是 field.kind
+        boolean wantsDirectory = field.kind() == SettingKind.DIR;
+        if (spec == null && wantsDirectory != file.isDirectory()) {
+            refuseDrop(isDrop, "这一行要的是" + (wantsDirectory ? "目录" : "文件")
+                    + "，拖进来的是" + (wantsDirectory ? "文件" : "目录") + "：\n" + file);
+            return false;
         }
+        if (spec != null) {
+            // 上传是写盘：只认真拖拽，别让非拖拽入口误把 bin/ 或 cookies/ 里那份换了
+            return isDrop && confirmUpload(field, spec, file) && installUpload(field, spec, file);
+        }
+        // 这条只改界面，粘进来的文件也照填
+        setPath(field, file);
+        return true;
     }
 
-    /** 从拖拽数据里取文件列表；取不出来返回 null，当作没拖过 */
-    @SuppressWarnings("unchecked")
-    private static List<File> droppedFiles(TransferHandler.TransferSupport support) {
-        try {
-            return (List<File>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
-        } catch (UnsupportedFlavorException | IOException e) {
-            return null;
-        }
+    /** 自检用：按配置键接文件 */
+    boolean handleFiles(String key, List<File> files, boolean isDrop) {
+        SettingField field = store.schema().field(key);
+        return field != null && handleFiles(field, files, isDrop);
     }
 
-    private JPanel buildButtons() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(6, 10, 8, 10));
+    private HBox buildButtons() {
+        Button restore = new Button("恢复内置默认");
+        restore.setId("restoreBtn");
+        restore.getStyleClass().add("secondary-button");
+        restore.setOnAction(event -> restoreDefaults());
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        left.add(button("恢复内置默认", e -> restoreDefaults()));
+        Button save = new Button("保存");
+        save.setId("saveBtn");
+        save.getStyleClass().add("primary-button");
+        save.setDefaultButton(true);
+        save.setOnAction(event -> save());
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        JButton save = button("保存", e -> save());
-        // 回车即保存；比加 KeyListener 可靠：后者在焦点位于「浏览…」上时会失灵
-        getRootPane().setDefaultButton(save);
-        right.add(save);
-        right.add(button("取消", e -> dispose()));
+        Button cancel = new Button("取消");
+        cancel.setId("cancelBtn");
+        cancel.getStyleClass().add("secondary-button");
+        cancel.setCancelButton(true);
+        cancel.setOnAction(event -> close());
 
-        panel.add(left, BorderLayout.WEST);
-        panel.add(right, BorderLayout.EAST);
-        return panel;
-    }
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    private static JButton button(String text, java.awt.event.ActionListener action) {
-        JButton button = new JButton(text);
-        button.addActionListener(action);
-        return button;
-    }
-
-    /** 链接样式的按钮：不画边框和底色，看着就是一句话 */
-    private static JButton linkButton(String text, java.awt.event.ActionListener action) {
-        JButton button = new JButton(text);
-        button.setBorderPainted(false);
-        button.setContentAreaFilled(false);
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.addActionListener(action);
-        return button;
+        HBox buttons = new HBox(8, restore, spacer, save, cancel);
+        buttons.getStyleClass().add("config-buttons");
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        buttons.setPadding(new Insets(12, 20, 14, 20));
+        return buttons;
     }
 
     /** 把各控件填回内置模板的值：等于「清空覆盖」，不是把模板改掉 */
     private void restoreDefaults() {
-        for (Field field : FIELDS) {
-            String value = base.getProperty(field.key, "");
-            // 三类控件分在三个 map 里：按 key 挨个试，别按 kind 判断（判错了是空指针）
-            JComboBox<String> box = charsetBoxes.get(field.key);
-            UploadBox upload = uploadBoxes.get(field.key);
-            if (box != null) {
-                box.setSelectedItem(value);
-            } else if (upload != null) {
-                upload.setValue(value);
-            } else {
-                textFields.get(field.key).setText(value);
-            }
+        for (SettingField field : store.schema().fields()) {
+            setValue(field, base.getProperty(field.key(), ""));
         }
     }
 
     /** 从控件读回一份配置；空串有意义（表示「关掉这一项」），不要过滤 */
-    private Properties collect() {
+    Properties collect() {
         Properties edited = new Properties();
-        for (Field field : FIELDS) {
-            edited.setProperty(field.key, currentValue(field).trim());
+        for (SettingField field : store.schema().fields()) {
+            edited.setProperty(field.key(), currentValue(field).trim());
         }
         return edited;
     }
 
-    private String currentValue(Field field) {
-        JComboBox<String> box = charsetBoxes.get(field.key);
+    private String currentValue(SettingField field) {
+        ComboBox<String> box = charsetBoxes.get(field.key());
         if (box != null) {
-            // 可编辑下拉框的当前文本走 editor：只看 getSelectedItem() 拿不到手打的
-            Object item = box.getEditor().getItem();
-            return item == null ? "" : item.toString();
+            // 可编辑下拉框的当前文本走 editor：只看 getValue() 拿不到手打的
+            String text = box.getEditor().getText();
+            return text == null ? "" : text;
         }
-        UploadBox upload = uploadBoxes.get(field.key);
+        UploadBox upload = uploadBoxes.get(field.key());
         if (upload != null) {
             return upload.value();
         }
-        return textFields.get(field.key).getText();
+        TextField textField = textFields.get(field.key());
+        return textField == null ? "" : textField.getText();
     }
 
-    private void save() {
+    void save() {
         Properties edited = collect();
 
-        List<String> warnings = validate(edited);
+        List<String> warnings = validate(edited, store.schema());
         if (!warnings.isEmpty()) {
-            // 只警告不阻断：可能是在给另一台机器配，那些文件以后才出现
-            int choice = JOptionPane.showConfirmDialog(this,
-                    "下面几项看起来有问题：\n\n" + String.join("\n", warnings) + "\n\n仍要保存吗？",
-                    "确认保存", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (choice != JOptionPane.YES_OPTION) {
+            Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+            alert.initOwner(this);
+            alert.setTitle("确认保存");
+            alert.setHeaderText("下面几项看起来有问题：");
+            alert.setContentText(String.join("\n", warnings) + "\n\n仍要保存吗？");
+            ButtonType save = new ButtonType("仍要保存", ButtonBar.ButtonData.OK_DONE);
+            ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+            alert.getButtonTypes().setAll(save, cancel);
+            Optional<ButtonType> choice = alert.showAndWait();
+            if (choice.isEmpty() || choice.get() != save) {
                 return;
             }
         }
@@ -614,17 +600,15 @@ public final class ConfigDialog extends JDialog {
         try {
             store.save(edited);
         } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, "写入失败：" + e.getMessage(),
-                    "保存失败", JOptionPane.ERROR_MESSAGE);
+            showError("保存失败", "写入失败：" + e.getMessage());
             return;
         } catch (IllegalStateException e) {
             // ConfigStore 读模板或读现有覆盖文件失败会抛这个
-            JOptionPane.showMessageDialog(this, "配置无效：" + e.getMessage(),
-                    "保存失败", JOptionPane.ERROR_MESSAGE);
+            showError("保存失败", "配置无效：" + e.getMessage());
             return;
         }
         saved = true;
-        dispose();
+        close();
     }
 
     /**
@@ -633,18 +617,18 @@ public final class ConfigDialog extends JDialog {
      * 路径类的一项都不查：受管行「文件不在就显示成空」，保存时再弹一句只是重复、还挡住保存；
      * 下载目录不存在是正常的，会自动建。
      */
-    private static List<String> validate(Properties edited) {
+    static List<String> validate(Properties edited, SettingsSchema schema) {
         List<String> warnings = new ArrayList<>();
-        for (Field field : FIELDS) {
-            if (field.kind != Kind.CHARSET) {
+        for (SettingField field : schema.fields()) {
+            if (field.kind() != SettingKind.CHARSET) {
                 continue;
             }
-            String value = edited.getProperty(field.key, "").trim();
+            String value = edited.getProperty(field.key(), "").trim();
             if (value.isEmpty()) {
                 continue;
             }
             if (!isSupportedCharset(value)) {
-                warnings.add("· " + field.key + " 不是有效的字符集：" + value);
+                warnings.add("· " + field.key() + " 不是有效的字符集：" + value);
             }
         }
         return warnings;
@@ -658,17 +642,118 @@ public final class ConfigDialog extends JDialog {
         }
     }
 
-    private static Field fieldOf(String key) {
-        for (Field field : FIELDS) {
-            if (field.key.equals(key)) {
-                return field;
-            }
-        }
-        return null;
+    private void showWarning(String title, String message) {
+        showAlert(Alert.AlertType.WARNING, title, message);
     }
 
-    /** 路径里完全可能出现 & 和 <，不转义的话 JLabel 的 HTML 会解析错 */
-    private static String escapeHtml(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private void showError(String title, String message) {
+        showAlert(Alert.AlertType.ERROR, title, message);
+    }
+
+    private void showAlert(Alert.AlertType type, String title, String message) {
+        Alert alert = new Alert(type);
+        alert.initOwner(this);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
+    }
+
+    private static boolean isInside(Node container, EventTarget target) {
+        if (!(target instanceof Node node)) {
+            return false;
+        }
+        while (node != null) {
+            if (node == container) {
+                return true;
+            }
+            node = node.getParent();
+        }
+        return false;
+    }
+
+    /**
+     * 受管行的上传框：点它或把文件拖进来，走的都是「复制到程序启动目录下的受管路径」
+     * （{@link #installUpload}）。
+     * <p>
+     * 值是值、显示是显示：<b>目标不在就显示成空的提示语</b>（哪怕配置里写着路径），保存仍写原值
+     */
+    final class UploadBox extends HBox {
+
+        private final SettingField field;
+        private final ManagedSpec spec;
+        private final Label text = new Label();
+        private final HBox actions = new HBox(6);
+        private String value;
+
+        UploadBox(SettingField field, ManagedSpec spec, String value) {
+            this.field = field;
+            this.spec = spec;
+            setSpacing(8);
+            setAlignment(Pos.CENTER_LEFT);
+            getStyleClass().add("upload-box");
+            setPadding(new Insets(9, 12, 9, 12));
+            setMaxWidth(Double.MAX_VALUE);
+            // 「只用得到哪几个文件」放 tooltip 而不是标签里：标签会被撑宽
+            Tooltip.install(this, new Tooltip("点此选择 " + spec.what()
+                    + "，也可以从资源管理器直接拖进来"
+                    + (spec.directory() ? "；会装里面的 " + String.join("、", spec.contents())
+                    + "（别的文件用不到）" : "")));
+
+            text.getStyleClass().add("upload-text");
+            HBox.setHgrow(text, Priority.ALWAYS);
+            // 文字上的点击会冒泡到框本身；按钮区里的点击要排除，免得按「清除」又弹出文件选择框
+            setOnMouseClicked(event -> {
+                if (isInside(actions, event.getTarget())) {
+                    return;
+                }
+                upload(this.field);
+            });
+
+            Button reselect = new Button("重新选择");
+            reselect.setId("reselect-" + idKey(field.key()));
+            reselect.getStyleClass().add("link-button");
+            reselect.setOnAction(event -> upload(this.field));
+
+            // 清空只是把这一项关掉，程序目录里已复制过去的那份文件不动
+            Button clear = new Button("清除");
+            clear.setId("clear-" + idKey(field.key()));
+            clear.getStyleClass().add("link-button");
+            clear.setOnAction(event -> setValue(""));
+
+            actions.getChildren().addAll(reselect, clear);
+            actions.setAlignment(Pos.CENTER_RIGHT);
+
+            getChildren().addAll(text, actions);
+            setValue(value);
+        }
+
+        String value() {
+            return value == null ? "" : value;
+        }
+
+        String displayText() {
+            return text.getText();
+        }
+
+        boolean showingPlaceholder() {
+            return text.getStyleClass().contains("placeholder");
+        }
+
+        void setValue(String newValue) {
+            this.value = newValue == null ? "" : newValue;
+            // 目标不在就当成空来显示，值本身照旧留着（保存写的还是原值）：空框 = 这块还没传东西
+            boolean set = ManagedFiles.present(spec, this.value);
+            text.setText(set ? this.value : "把 " + spec.what() + " 拖到这里，或点击选择");
+            // 提示语才用灰色；有值时用回原色，灰的像是禁用了
+            if (set) {
+                text.getStyleClass().remove("placeholder");
+            } else if (!text.getStyleClass().contains("placeholder")) {
+                text.getStyleClass().add("placeholder");
+            }
+            actions.setVisible(set);
+            actions.setManaged(set);
+            requestLayout();
+        }
     }
 }

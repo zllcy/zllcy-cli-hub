@@ -9,69 +9,19 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 /**
  * 程序启动目录下的受管文件：可执行文件落在 {@code bin/}，cookies 落在 {@code cookies/}。
  * <p>
- * 配置键到落地路径只有这一份映射：界面靠它决定哪一行是上传框、复制成什么名字。
+ * 落地规则由 {@link ManagedSpec} 描述（工具通过 {@link SettingField#managed()} 声明），
+ * 这里只负责「装到哪、怎么装」。界面靠它决定上传框的显示和复制行为。
  *
  * @author zllcy
  */
 public final class ManagedFiles {
 
-    /**
-     * 一个受管项：相对程序启动目录的路径、提示语里的称呼、目录型项要装进去的文件名。
-     * 文件名清单非空 ⇔ 目标是目录，一次上传装一整套（ffmpeg.exe + ffprobe.exe）。
-     */
-    public static final class Entry {
-
-        private final String path;
-        private final String what;
-        private final List<String> contents;
-
-        Entry(String path, String what, String... contents) {
-            this.path = path;
-            this.what = what;
-            this.contents = List.of(contents);
-        }
-
-        public String path() {
-            return path;
-        }
-
-        /** 拖进来的东西叫什么，用在提示语和 tooltip 里 */
-        public String what() {
-            return what;
-        }
-
-        /** 目录型项要装进去的文件名；单文件项是空的 */
-        public List<String> contents() {
-            return contents;
-        }
-
-        /** 目标是个目录，还是一次只收一个文件 */
-        public boolean directory() {
-            return !contents.isEmpty();
-        }
-    }
-
-    private static final Map<String, Entry> ENTRIES = Map.of(
-            "ytdlp.cookies.youtube", new Entry("cookies/cookies-youtube.txt", "cookies.txt"),
-            "ytdlp.cookies.bilibili", new Entry("cookies/cookies-bilibili.txt", "cookies.txt"),
-            "tdl.path", new Entry("bin/tdl.exe", "tdl.exe"),
-            "ytdlp.path", new Entry("bin/yt-dlp.exe", "yt-dlp.exe"),
-            "ytdlp.deno", new Entry("bin/deno.exe", "deno.exe"),
-            // yt-dlp 只用到这两个：ffprobe 合并音视频/嵌封面都要，ffplay 是播放器、不会被调用
-            "ytdlp.ffmpeg", new Entry("bin/ffmpeg", "ffmpeg 文件夹", "ffmpeg.exe", "ffprobe.exe"));
-
     private ManagedFiles() {
-    }
-
-    /** 这个配置键的落地信息；null = 不受管，界面照旧给输入框 */
-    public static Entry of(String key) {
-        return ENTRIES.get(key);
     }
 
     /**
@@ -80,8 +30,8 @@ public final class ManagedFiles {
      * 只影响显示：界面上空框 = 还没传东西。配置里那个值原样保留，手动把文件拷进
      * bin/、cookies/ 之后照样能跑。
      */
-    public static boolean present(Entry entry, String value) {
-        if (value == null || value.isEmpty()) {
+    public static boolean present(ManagedSpec spec, String value) {
+        if (spec == null || value == null || value.isEmpty()) {
             return false;
         }
         Path path;
@@ -91,13 +41,13 @@ public final class ManagedFiles {
             // 路径本身非法，和「不在」对用户是同一件事
             return false;
         }
-        if (!entry.directory()) {
+        if (!spec.directory()) {
             return Files.isRegularFile(path);
         }
         if (!Files.isDirectory(path)) {
             return false;
         }
-        for (String name : entry.contents()) {
+        for (String name : spec.contents()) {
             if (!Files.isRegularFile(path.resolve(name))) {
                 return false;
             }
@@ -111,9 +61,9 @@ public final class ManagedFiles {
      * 分派必须显式写出来：目录型漏掉这一手会落到单文件那支，把一个文件原地写成名叫
      * {@code bin/ffmpeg} 的东西——不报错也没人查，直到 yt-dlp 合并时才炸。
      */
-    public static void install(Entry entry, Path source, Path target) throws IOException {
-        if (entry.directory()) {
-            installDirectory(source, target, entry.contents());
+    public static void install(ManagedSpec spec, Path source, Path target) throws IOException {
+        if (spec.directory()) {
+            installDirectory(source, target, spec.contents());
         } else {
             install(source, target);
         }

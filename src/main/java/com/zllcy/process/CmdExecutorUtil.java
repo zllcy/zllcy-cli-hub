@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * 执行外部命令，把子进程输出实时转给调用方给的 {@link CommandListener}。
- * 输出落到哪由调用方决定，这一层不认识控制台和日志区。
+ * 输出落到哪由调用方决定，这一层不认识日志区。
  *
  * @author zllcy
  */
@@ -24,11 +24,6 @@ public final class CmdExecutorUtil {
     private static final int TAIL_LIMIT = 20;
 
     private CmdExecutorUtil() {
-    }
-
-    /** 输出打到控制台。启动失败返回 notLaunched，不抛异常 */
-    public static CommandResult execute(List<String> command, Charset charset) {
-        return execute(command, charset, CommandListener.CONSOLE);
     }
 
     /**

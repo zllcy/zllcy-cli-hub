@@ -1,17 +1,17 @@
 package com.zllcy.task;
 
 /**
- * 一个下载任务的生命周期状态。
+ * 一个工具任务的生命周期状态。
  * <p>
  * 没有「取消中」这个状态：从取消到进程真正退出之间任务仍是 RUNNING，
  * 界面靠 {@code isCancelRequested()} 显示成「取消中…」。
  *
  * @author zllcy
  */
-public enum TaskState {
+public enum TaskState implements Comparable<TaskState> {
 
     QUEUED("排队中"),
-    RUNNING("下载中"),
+    RUNNING("运行中"),
     SUCCEEDED("已完成"),
     FAILED("失败"),
     CANCELED("已取消");

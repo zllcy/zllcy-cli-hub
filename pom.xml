@@ -5,39 +5,54 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.zllcy</groupId>
-    <artifactId>cmd-executor</artifactId>
-    <version>1.0</version>
+    <artifactId>zllcy-cli-hub</artifactId>
+    <version>1.0.0</version>
 
     <properties>
-        <!-- 源码里有中文字面量。不显式声明的话会按平台默认编码（中文 Windows = GBK）解码，
-             在 IDEA 里没事（IDEA 按文件编码编译），但真跑 mvn package 打出的中文是乱码 -->
+        <!-- 源码里有中文字面量，显式声明 UTF-8，避免中文 Windows 下按 GBK 编译出现乱码 -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- 用 release 而不是 source/target：后者只限制字节码版本，不限制用到的 API。
-             之前写 8 却用 JDK 11 编译，能引 ProcessHandle 这类 Java 9+ API 而编译通过，
-             产物到 Java 8 上一跑才 NoSuchMethodError。release 会真的按 Java 11 的 API 表校验。
-             定 11 是因为取消下载要用 ProcessHandle.descendants() 杀整棵进程树，
-             否则子进程（ffmpeg）活着会一直占着输出管道，任务卡住不结束。 -->
-        <maven.compiler.release>11</maven.compiler.release>
+        <!-- JDK 21 + JavaFX 21；取消下载依赖 ProcessHandle.descendants() 清理整棵进程树 -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <javafx.version>21.0.5</javafx.version>
     </properties>
+
+    <dependencies>
+        <!-- JavaFX 的控件库；会传递依赖 javafx-graphics / javafx-base，平台分类由 openjfx 父 POM 自动选择 -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+    </dependencies>
 
     <build>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
+                <version>3.13.0</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.2.2</version>
+                <version>3.3.0</version>
                 <configuration>
                     <archive>
                         <manifest>
                             <addClasspath>true</addClasspath>
-                            <mainClass>com.zllcy.CmdExecutorApplication</mainClass> <!-- 此处为主入口-->
+                            <!-- 唯一入口：图形界面（JavaFX 需要经非 Application 子类启动） -->
+                            <mainClass>com.zllcy.CliHubLauncher</mainClass>
                         </manifest>
                     </archive>
+                </configuration>
+            </plugin>
+            <!-- mvn javafx:run 启动图形界面（JavaFX 21 需要 JDK 21） -->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>com.zllcy.CliHubLauncher</mainClass>
                 </configuration>
             </plugin>
         </plugins>

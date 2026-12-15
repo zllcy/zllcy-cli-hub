@@ -1,0 +1,526 @@
+package com.zllcy.ui;
+
+import com.zllcy.AppContext;
+import com.zllcy.config.Config;
+import com.zllcy.config.ConfigStore;
+import com.zllcy.task.TaskQueue;
+import com.zllcy.task.TaskState;
+import com.zllcy.task.ToolTask;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 主窗口：顶部品牌栏 + 输入卡片，中间任务列表与终端输出卡片，底部状态栏。
+ * <p>
+ * 跨线程只有一条主线：<b>后台线程（worker、工具回调）只往 {@link #pending} 里塞事件，
+ * FX 线程上由 {@link #flush()} 整批取走</b>。界面组件只在这一步动。
+ *
+ * @author zllcy
+ */
+public final class MainWindow {
+
+    /** 投递到 FX 线程的「刷新表格」事件；和日志行（String）混在同一队列里以保证顺序 */
+    private static final Object ROW_CHANGED = new Object();
+
+    /** 积压超过这个数就丢日志行，防止后台狂刷吃光内存 */
+    private static final int MAX_PENDING_EVENTS = 5000;
+
+    private final Stage stage;
+    private final AppContext context;
+    private final ConfigStore store;
+    private final TaskQueue queue;
+
+    private final TextArea input = new TextArea();
+    private final TaskTable table = new TaskTable();
+    private final LogView logView = new LogView();
+    private final Label statusLabel = new Label();
+
+    // 攒成一批再唤醒 FX 线程：否则「每行一次 runLater」会把事件队列打爆
+    private final BlockingQueue<Object> pending = new LinkedBlockingQueue<>();
+    private final AtomicBoolean flushScheduled = new AtomicBoolean();
+
+    private final TaskQueue.Sink sink = new TaskQueue.Sink() {
+        @Override
+        public void log(String line) {
+            post(line);
+        }
+
+        @Override
+        public void rowChanged() {
+            post(ROW_CHANGED);
+        }
+    };
+
+    public MainWindow(Stage stage, AppContext context) {
+        this.stage = stage;
+        this.context = context;
+        this.store = context.store();
+        this.queue = new TaskQueue(context.router(), context.config(), sink);
+        reportConfigWarnings(context.config());
+
+        BorderPane root = new BorderPane();
+        root.getStyleClass().add("root-pane");
+        root.setTop(buildHeader());
+
+        VBox content = new VBox(12);
+        content.getStyleClass().add("content-area");
+        content.setPadding(new Insets(14, 18, 12, 18));
+        SplitPane center = buildCenter();
+        VBox.setVgrow(center, Priority.ALWAYS);
+        content.getChildren().addAll(buildInputPanel(), center);
+        root.setCenter(content);
+        root.setBottom(buildStatusBar());
+
+        Scene scene = new Scene(root, 1080, 760);
+        URL css = MainWindow.class.getResource("/app.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        stage.setScene(scene);
+        stage.setTitle("zllcy-cli-hub");
+        stage.setMinWidth(900);
+        stage.setMinHeight(600);
+        AppIcon.applyTo(stage);
+        stage.setOnCloseRequest(this::onCloseRequest);
+        updateStatus();
+    }
+
+    public void show() {
+        stage.show();
+    }
+
+    /** 关窗流程和 shutdown hook 共用：同步杀掉正在运行的进程树 */
+    public void killChildrenNow() {
+        queue.killRunningNow();
+    }
+
+    private HBox buildHeader() {
+        Node logo = brandLogo();
+        Label title = new Label("zllcy-cli-hub");
+        title.getStyleClass().add("app-title");
+        Label subtitle = new Label("CLI TOOLBOX  ·  命令行工具集成");
+        subtitle.getStyleClass().add("app-subtitle");
+        VBox titles = new VBox(1, title, subtitle);
+
+        HBox brand = new HBox(10);
+        brand.setAlignment(Pos.CENTER_LEFT);
+        if (logo != null) {
+            brand.getChildren().add(logo);
+        }
+        brand.getChildren().add(titles);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button config = button("配置", "configBtn", this::openConfig, "ghost-button");
+
+        HBox header = new HBox(12, brand, spacer, config);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("app-header");
+        header.setPadding(new Insets(12, 18, 12, 18));
+        return header;
+    }
+
+    private static Node brandLogo() {
+        URL url = MainWindow.class.getResource("/icon.png");
+        if (url == null) {
+            return null;
+        }
+        Image image = new Image(url.toExternalForm(), 34, 34, true, true);
+        if (image.isError() || image.getWidth() <= 0) {
+            return null;
+        }
+        ImageView view = new ImageView(image);
+        view.setFitWidth(34);
+        view.setFitHeight(34);
+        view.setPreserveRatio(true);
+        view.setSmooth(true);
+        view.getStyleClass().add("app-logo");
+        return view;
+    }
+
+    private VBox buildInputPanel() {
+        Label title = new Label("新建任务");
+        title.getStyleClass().add("card-title");
+        Label kicker = new Label("COMMAND");
+        kicker.getStyleClass().add("card-kicker");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label hint = new Label("批量粘贴 · 空白 / 换行分隔 · Ctrl+Enter 提交");
+        hint.getStyleClass().add("card-meta");
+        HBox heading = new HBox(8, title, kicker, spacer, hint);
+        heading.setAlignment(Pos.CENTER_LEFT);
+
+        input.setId("input");
+        input.setPromptText("粘贴链接或命令…");
+        input.setWrapText(true);
+        input.setPrefRowCount(3);
+        input.setMinHeight(72);
+        input.setPrefHeight(76);
+        input.getStyleClass().add("input-area");
+        input.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.isControlDown() && event.getCode() == KeyCode.ENTER) {
+                addTasks();
+                event.consume();
+            }
+        });
+
+        Button add = button("添加任务", "addBtn", this::addTasks, "primary-button");
+        Button cancelSelected = button("取消选中", "cancelSelectedBtn",
+                this::cancelSelected, "secondary-button");
+        Button retry = button("重试", "retryBtn", this::retrySelected, "secondary-button");
+        Button cancelAll = button("全部取消", "cancelAllBtn", this::cancelAll, "danger-button");
+
+        HBox actions = new HBox(8, add, cancelSelected, retry, cancelAll);
+        actions.getStyleClass().add("action-row");
+        actions.setAlignment(Pos.CENTER_LEFT);
+
+        VBox panel = new VBox(10, heading, input, actions);
+        panel.getStyleClass().addAll("card", "input-card");
+        panel.setPadding(new Insets(14, 16, 14, 16));
+        return panel;
+    }
+
+    private SplitPane buildCenter() {
+        Label taskTitle = new Label("任务队列");
+        taskTitle.getStyleClass().add("card-title");
+        Label taskKicker = new Label("TASKS");
+        taskKicker.getStyleClass().add("card-kicker");
+        Region taskSpacer = new Region();
+        HBox.setHgrow(taskSpacer, Priority.ALWAYS);
+        Label taskHint = new Label("多选后可取消 / 重试");
+        taskHint.getStyleClass().add("card-meta");
+        HBox taskHeader = new HBox(8, taskTitle, taskKicker, taskSpacer, taskHint);
+        taskHeader.setAlignment(Pos.CENTER_LEFT);
+        taskHeader.getStyleClass().add("card-header");
+
+        VBox.setVgrow(table, Priority.ALWAYS);
+        VBox taskCard = new VBox(taskHeader, table);
+        taskCard.getStyleClass().addAll("card", "task-card");
+
+        Label logTitle = new Label("输出日志");
+        logTitle.getStyleClass().add("terminal-title");
+        Label logKicker = new Label("TERMINAL");
+        logKicker.getStyleClass().add("terminal-kicker");
+        Region logSpacer = new Region();
+        HBox.setHgrow(logSpacer, Priority.ALWAYS);
+        Label live = new Label("● 实时输出");
+        live.getStyleClass().add("terminal-status");
+        HBox logHeader = new HBox(8, logTitle, logKicker, logSpacer, live);
+        logHeader.setAlignment(Pos.CENTER_LEFT);
+        logHeader.getStyleClass().add("terminal-header");
+
+        VBox.setVgrow(logView, Priority.ALWAYS);
+        VBox logCard = new VBox(logHeader, logView);
+        logCard.getStyleClass().add("terminal-card");
+
+        SplitPane split = new SplitPane(taskCard, logCard);
+        split.setOrientation(Orientation.VERTICAL);
+        split.setDividerPositions(0.48);
+        split.getStyleClass().add("main-split");
+        return split;
+    }
+
+    private HBox buildStatusBar() {
+        statusLabel.setId("status");
+        statusLabel.getStyleClass().add("status-text");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label tech = new Label("JAVA 21  ·  JAVAFX 21");
+        tech.getStyleClass().add("status-meta");
+        HBox bar = new HBox(8, statusLabel, spacer, tech);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("status-bar");
+        bar.setPadding(new Insets(6, 18, 6, 18));
+        return bar;
+    }
+
+    private static Button button(String text, String id, Runnable action, String styleClass) {
+        Button button = new Button(text);
+        button.setId(id);
+        button.getStyleClass().add(styleClass);
+        button.setOnAction(event -> action.run());
+        return button;
+    }
+
+    void addTasks() {
+        String text = input.getText() == null ? "" : input.getText().trim();
+        if (text.isEmpty()) {
+            return;
+        }
+
+        List<String> tokens = new ArrayList<>();
+        for (String token : text.split("\\s+")) {
+            if (!token.isBlank()) {
+                tokens.add(token);
+            }
+        }
+        if (tokens.isEmpty()) {
+            return;
+        }
+
+        for (String token : tokens) {
+            table.add(queue.add(token));
+        }
+        input.clear();
+        // 加了就开跑（界面上没有「开始」按钮）。漏掉这行，任务会永远停在「排队中」
+        queue.start();
+        post("已加入 " + tokens.size() + " 个地址，开跑");
+    }
+
+    void cancelSelected() {
+        List<ToolTask> selected = table.selectedTasks();
+        if (selected.isEmpty()) {
+            post("先在列表里选中要取消的任务");
+            return;
+        }
+        for (ToolTask task : selected) {
+            queue.cancel(task);
+        }
+    }
+
+    /**
+     * 成功和跳过的个数都要报：只报成功数的话，选中「运行中」的行点下去毫无反应，像按钮坏了
+     */
+    void retrySelected() {
+        List<ToolTask> selected = table.selectedTasks();
+        if (selected.isEmpty()) {
+            post("先在列表里选中要重试的任务");
+            return;
+        }
+        int retried = 0;
+        for (ToolTask task : selected) {
+            if (queue.retry(task)) {
+                retried++;
+            }
+        }
+        int skipped = selected.size() - retried;
+        if (retried == 0) {
+            post("没有可重试的任务：只有已失败和已取消的能重试");
+            return;
+        }
+        // 幂等；重新入队的任务不能指望 worker 恰好还醒着
+        queue.start();
+        post("已重新排队 " + retried + " 个任务"
+                + (skipped > 0 ? "，跳过 " + skipped + " 个（只有已失败和已取消的能重试）" : ""));
+    }
+
+    void cancelAll() {
+        int count = queue.cancelAll();
+        post(count > 0 ? "已取消 " + count + " 个任务" : "没有可取消的任务");
+    }
+
+    void openConfig() {
+        ConfigDialog dialog = new ConfigDialog(stage, store);
+        // 模态，这一行会一直阻塞到对话框关掉
+        dialog.showAndWait();
+        if (!dialog.saved()) {
+            return;
+        }
+
+        try {
+            // 重新读文件而不是在内存里拼：Config 不可变，各处都从文件重新解释，
+            // 才不会有「界面显示的」和「实际生效的」两份状态；走 context 是不绕开注入的那个 store
+            context.reload();
+        } catch (RuntimeException e) {
+            post("配置已经写进文件了，但重新加载失败：" + e.getMessage());
+            return;
+        }
+        queue.setRouter(context.router(), context.config());
+        // 先报问题再说结论：重新解释配置可能带出新的警告（比如刚把字符集手打成不存在的名字），
+        // 反过来的话「已生效」和紧随其后的警告读着像两件事
+        reportConfigWarnings(context.config());
+        post("配置已生效。正在运行的任务不受影响，排在后面的任务会用新配置");
+    }
+
+    /**
+     * 把 {@link Config#warnings()} 送进日志区（{@code Config} 不知道自己在哪个线程上，也不打印）。
+     * 走普通日志那条路，积压过多时同样会被丢。
+     */
+    private void reportConfigWarnings(Config config) {
+        for (String warning : config.warnings()) {
+            post(warning);
+        }
+    }
+
+    private void onCloseRequest(javafx.stage.WindowEvent event) {
+        if (queue.isBusy()) {
+            Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+            alert.initOwner(stage);
+            alert.setTitle("确认退出");
+            alert.setHeaderText(null);
+            alert.setContentText("还有任务没跑完。退出会强制结束它们，确定吗？");
+            ButtonType exit = new ButtonType("退出", ButtonBar.ButtonData.OK_DONE);
+            ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+            alert.getButtonTypes().setAll(exit, cancel);
+            Optional<ButtonType> choice = alert.showAndWait();
+            if (choice.isEmpty() || choice.get() != exit) {
+                event.consume();
+                return;
+            }
+        }
+        queue.shutdownNow();
+        Platform.exit();
+    }
+
+    /** 任意线程可调：日志行入队，状态事件是 {@link #ROW_CHANGED} */
+    private void post(Object event) {
+        if (event != ROW_CHANGED && pending.size() > MAX_PENDING_EVENTS) {
+            // 减压阀：只丢日志；状态刷新一条都不能丢，否则界面显示的是过期状态
+            return;
+        }
+        pending.add(event);
+        if (flushScheduled.compareAndSet(false, true)) {
+            scheduleFlush();
+        }
+    }
+
+    private void scheduleFlush() {
+        try {
+            Platform.runLater(this::flush);
+        } catch (IllegalStateException e) {
+            // JavaFX 工具包正在关闭，没人再消费事件了
+        }
+    }
+
+    /** 只在 FX 线程上跑 */
+    private void flush() {
+        // 先复位再取：反过来，复位后新入队的事件会看到 flushScheduled 仍是 true 而不唤醒，
+        // 那批事件要等下一条事件捎带，最坏情况永远不来
+        flushScheduled.set(false);
+
+        List<Object> batch = new ArrayList<>();
+        pending.drainTo(batch);
+
+        StringBuilder text = new StringBuilder();
+        boolean rowChanged = false;
+        for (Object event : batch) {
+            if (event == ROW_CHANGED) {
+                rowChanged = true;
+            } else {
+                text.append((String) event).append('\n');
+            }
+        }
+
+        // 先灌文本再刷表格：日志是原因、状态是结果，否则表里已显示「失败」而失败原因还没进日志区
+        if (text.length() > 0) {
+            logView.append(text.toString());
+        }
+        if (rowChanged) {
+            table.refreshAll();
+            updateStatus();
+        }
+
+        // 补一次：生产者在上面 set(false) 之后、走到这里之前入队，会误判成「已经有 flush 在排队」
+        if (!pending.isEmpty() && flushScheduled.compareAndSet(false, true)) {
+            scheduleFlush();
+        }
+    }
+
+    private void updateStatus() {
+        int queued = 0;
+        int running = 0;
+        int done = 0;
+        int failed = 0;
+        int canceled = 0;
+        for (ToolTask task : table.getItems()) {
+            switch (task.state()) {
+                case QUEUED:
+                    queued++;
+                    break;
+                case RUNNING:
+                    running++;
+                    break;
+                case SUCCEEDED:
+                    done++;
+                    break;
+                case FAILED:
+                    failed++;
+                    break;
+                default:
+                    // 这一支是 CANCELED；以后加新状态会当场被算进「已取消」，别删
+                    canceled++;
+                    break;
+            }
+        }
+        statusLabel.setText("排队 " + queued + " · 运行中 " + running + " · 完成 " + done
+                + " · 失败 " + failed + " · 已取消 " + canceled);
+    }
+
+    Stage stage() {
+        return stage;
+    }
+
+    TaskQueue queue() {
+        return queue;
+    }
+
+    TaskTable table() {
+        return table;
+    }
+
+    LogView logView() {
+        return logView;
+    }
+
+    TextArea input() {
+        return input;
+    }
+
+    Label statusLabel() {
+        return statusLabel;
+    }
+
+    AppContext context() {
+        return context;
+    }
+
+    /** 自检用：等 FX 线程把已投递的事件冲刷完 */
+    void flushNow() {
+        flush();
+    }
+
+    /** 自检用：状态栏文字 */
+    String statusText() {
+        return statusLabel.getText();
+    }
+
+    /** 自检用：任务状态计数（防止 TaskState 增加新值后界面漏算） */
+    static int countState(Iterable<ToolTask> tasks, TaskState state) {
+        int count = 0;
+        for (ToolTask task : tasks) {
+            if (task.state() == state) {
+                count++;
+            }
+        }
+        return count;
+    }
+}

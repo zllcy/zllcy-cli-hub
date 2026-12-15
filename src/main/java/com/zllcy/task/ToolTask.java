@@ -1,17 +1,17 @@
 package com.zllcy.task;
 
 /**
- * 队列里的一条下载任务。可变字段都用 volatile：worker 线程写，EDT 读。
+ * 队列里的一条任务。可变字段都用 volatile：worker 线程写，界面线程读。
  * <p>
- * 不可覆写 {@code equals}：{@link DownloadQueue} 用 {@code Queue.remove(Object)} 取消排队中的任务，
+ * 不可覆写 {@code equals}：{@link TaskQueue} 用 {@code Queue.remove(Object)} 取消排队中的任务，
  * 依赖身份比较。
  *
  * @author zllcy
  */
-public final class DownloadTask {
+public final class ToolTask {
 
     private final int seq;
-    private final String url;
+    private final String input;
     private final String tool;
 
     private volatile TaskState state = TaskState.QUEUED;
@@ -22,15 +22,15 @@ public final class DownloadTask {
     /** 失败原因等，显示在「说明」列 */
     private volatile String message = "";
 
-    /** 是否点过取消。写：EDT；读：worker 线程 */
+    /** 是否点过取消。写：界面线程；读：worker 线程 */
     private volatile boolean cancelRequested;
 
-    /** 当前子进程。写：worker 线程（onStarted）；读：EDT（取消时杀进程） */
+    /** 当前子进程。写：worker 线程（onStarted）；读：界面线程（取消时杀进程） */
     private volatile Process process;
 
-    DownloadTask(int seq, String url, String tool) {
+    ToolTask(int seq, String input, String tool) {
         this.seq = seq;
-        this.url = url;
+        this.input = input;
         this.tool = tool;
     }
 
@@ -38,8 +38,9 @@ public final class DownloadTask {
         return seq;
     }
 
-    public String url() {
-        return url;
+    /** 规整后的用户输入（如补全协议头的地址） */
+    public String input() {
+        return input;
     }
 
     public String tool() {
@@ -62,7 +63,7 @@ public final class DownloadTask {
         return state.isFinished();
     }
 
-    /** 已请求取消，但进程未必退出；界面据此把「下载中」显示成「取消中…」 */
+    /** 已请求取消，但进程未必退出；界面据此把「运行中」显示成「取消中…」 */
     public boolean isCancelRequested() {
         return cancelRequested;
     }
@@ -102,7 +103,7 @@ public final class DownloadTask {
         this.message = "已取消";
     }
 
-    /** 重试用：清掉上一次运行的残留，回到排队中。只有 DownloadQueue 确认过状态后才能调用 */
+    /** 重试用：清掉上一次运行的残留，回到排队中。只有 TaskQueue 确认过状态后才能调用 */
     void markQueued() {
         this.state = TaskState.QUEUED;
         this.progress = -1;
