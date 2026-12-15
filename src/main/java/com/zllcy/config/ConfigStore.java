@@ -59,7 +59,7 @@ public final class ConfigStore {
         return schema;
     }
 
-    /** classpath 模板里的原始值；不做路径解析、不填默认值，界面要显示的就是文件里写的什么 */
+    /** classpath 模板里的原始值；下载目录为空时会按当前用户目录补上具体默认路径，界面直接显示它 */
     public Properties base() {
         Properties props = new Properties();
         // getResourceAsStream 而不是 Files：这份在 jar 里。包一层 Reader：
@@ -77,7 +77,17 @@ public final class ConfigStore {
         } catch (IOException e) {
             throw new IllegalStateException("读取内置 config.properties 失败: " + e.getMessage(), e);
         }
+        if (props.getProperty("download.dir", "").trim().isEmpty()) {
+            props.setProperty("download.dir", defaultDownloadDir());
+        }
         return props;
+    }
+
+    /** 当前用户的默认下载目录；用正斜杠，和配置文件里的路径写法一致 */
+    static String defaultDownloadDir() {
+        String home = System.getProperty("user.home", ".");
+        return Paths.get(home, "Downloads", "zllcy-cli-hub")
+                .toAbsolutePath().normalize().toString().replace('\\', '/');
     }
 
     /** 本地覆盖文件的内容；不存在就是空的，不算错误 */

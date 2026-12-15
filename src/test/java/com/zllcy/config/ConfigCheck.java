@@ -80,6 +80,11 @@ public final class ConfigCheck {
         ok("界面声明的键在模板里都有默认值" + extra(base, schema),
                 base.keySet().containsAll(schema.keys()));
         ok("输出模板这一项在键表里", schema.keys().contains("output.template"));
+        is("默认下载目录直接填成当前用户的完整路径",
+                base.getProperty("download.dir"), ConfigStore.defaultDownloadDir());
+        ok("默认下载目录是绝对路径，使用正斜杠",
+                Paths.get(base.getProperty("download.dir")).isAbsolute()
+                        && !base.getProperty("download.dir").contains("\\"));
         ok("可执行文件路径不再出现在配置模板和界面键表里",
                 List.of("tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg").stream()
                         .allMatch(key -> !base.containsKey(key) && schema.field(key) == null));

@@ -7,6 +7,7 @@ import com.zllcy.config.SettingField;
 import com.zllcy.config.SettingKind;
 import com.zllcy.config.SettingSection;
 import com.zllcy.config.SettingsSchema;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.event.EventTarget;
 import javafx.geometry.Insets;
@@ -58,8 +59,8 @@ import java.util.Properties;
  * 表单按 {@link ConfigStore#schema()} 自动生成：内置通用项和各工具声明的配置项都从同一份定义来，
  * 加新工具时这里不用改。
  * <p>
- * 显示<b>原始值</b>而非解析后的值：{@code download.dir} 留空就显示空，而不是解析出来的
- * {@code ~/Downloads/zllcy-cli-hub}——后者一保存就把那个路径钉死了。
+ * 显示内置默认值而不是解析后的值：默认下载目录由 {@link ConfigStore#base()} 补成当前用户的完整路径，
+ * 显示的就是这份默认值，不改动则保存时不会写出覆盖项。
  *
  * @author zllcy
  */
@@ -102,6 +103,12 @@ public final class ConfigDialog extends Stage {
         setScene(scene);
         setMinWidth(760);
         setMinHeight(520);
+        root.setFocusTraversable(true);
+        // 打开时不要默认聚焦并全选第一项（代理地址）里的文字
+        setOnShown(event -> Platform.runLater(() -> {
+            textFields.values().forEach(TextField::deselect);
+            root.requestFocus();
+        }));
         // 不指望从 owner 继承图标：owner 为 null 时（自检里就是）照样是默认图标
         AppIcon.applyTo(this);
     }
@@ -158,6 +165,9 @@ public final class ConfigDialog extends Stage {
 
         ScrollPane scroll = new ScrollPane(form);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setPannable(true);
         scroll.getStyleClass().add("config-scroll");
         return scroll;
     }

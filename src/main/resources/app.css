@@ -535,6 +535,50 @@
     -fx-background-color: transparent;
 }
 
+.config-scroll .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 11;
+    -fx-padding: 2 2 2 1;
+}
+
+.config-scroll .scroll-bar .track,
+.config-scroll .scroll-bar .track-background {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.config-scroll .scroll-bar .thumb {
+    -fx-background-color: #CBD5E1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 5;
+}
+
+.config-scroll .scroll-bar .thumb:hover {
+    -fx-background-color: #94A3B8;
+}
+
+.config-scroll .scroll-bar .thumb:pressed {
+    -fx-background-color: #64748B;
+}
+
+.config-scroll .scroll-bar .increment-button,
+.config-scroll .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-pref-height: 0;
+    -fx-pref-width: 0;
+}
+
+.config-scroll .scroll-bar .increment-arrow,
+.config-scroll .scroll-bar .decrement-arrow {
+    -fx-shape: null;
+    -fx-padding: 0;
+}
+
+.config-scroll .corner {
+    -fx-background-color: transparent;
+}
+
 .config-section {
     -fx-background-color: #FFFFFF;
     -fx-border-color: #E2E8F0;
@@ -623,26 +667,27 @@
 }
 
 .upload-box {
-    -fx-border-color: #94A3B8;
-    -fx-border-style: dashed;
-    -fx-border-radius: 8;
-    -fx-background-color: #F8FAFC;
-    -fx-background-radius: 8;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
     -fx-cursor: hand;
 }
 
 .upload-box:hover {
     -fx-border-color: #2563EB;
-    -fx-background-color: #EFF6FF;
+    -fx-background-color: #F8FAFF;
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.12), 6, 0, 0, 0);
 }
 
 .upload-text {
-    -fx-text-fill: #1E293B;
+    -fx-text-fill: #0F172A;
     -fx-font-size: 12.5px;
 }
 
 .placeholder {
-    -fx-text-fill: #64748B;
+    -fx-text-fill: #94A3B8;
 }
 
 .upload-box:hover .placeholder {

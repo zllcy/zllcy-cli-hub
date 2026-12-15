@@ -26,7 +26,7 @@ public final class SettingsSchema {
                             "留空不使用代理，例：socks5://localhost:7897")),
             SettingSection.of("通用",
                     SettingField.dir("download.dir", "下载目录",
-                            "留空 = ~/Downloads/zllcy-cli-hub"),
+                            "默认 ~/Downloads/zllcy-cli-hub"),
                     SettingField.text("output.template", "文件名模板",
                             "变量：%(title)s 标题、%(id)s ID、%(ext)s 扩展名")));
 
