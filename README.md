@@ -1,18 +1,30 @@
-# zllcy-cli-hub
+<p align="center">
+  <img src="docs/images/logo.png" width="88" alt="ZLLCY CLI HUB 应用图标">
+</p>
 
-把需要命令行交互的工具集中到一个桌面程序里：粘贴地址（可一次多个）→ 自动匹配工具 → 排队执行；进度、输出、取消、重试都在同一个窗口里完成。
+<h1 align="center">ZLLCY CLI HUB</h1>
 
-项目基于 **JDK 21 + JavaFX 21**，只保留图形界面一个入口（`com.zllcy.CliHubLauncher`）。
+<p align="center">
+  使用 JavaFX 21 编写的命令行工具集成桌面客户端<br>
+  批量任务 · 自动匹配工具 · 串行队列 · 工具自动更新
+</p>
+
+<p align="center">
+  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white">
+  <img alt="JavaFX 21.0.5" src="https://img.shields.io/badge/JavaFX-21.0.5-5A29E4?style=flat-square">
+  <img alt="Maven 3.6+" src="https://img.shields.io/badge/Maven-3.6%2B-C71A36?style=flat-square&logo=apachemaven&logoColor=white">
+  <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white">
+</p>
+
+把需要命令行交互的工具集中到一个桌面程序里：粘贴一个或多个地址 → 自动匹配工具 → 排队执行，任务进度、实时输出、取消和重试都在同一个窗口里完成。项目基于 JDK 21 + JavaFX 21 编写，仅保留图形界面入口（`com.zllcy.CliHubLauncher`），内置 `tdl` 与 `yt-dlp`，支持工具自动更新，并可通过 SPI 扩展新工具。
 
 ## 界面预览
 
-![zllcy-cli-hub 主界面](docs/images/main.png)
+| 主界面 | 配置页 |
+| :---: | :---: |
+| <img src="docs/images/main.png" width="400" alt="ZLLCY CLI HUB 主界面，包含新建任务输入区、任务队列、实时输出日志和底部状态栏"> | <img src="docs/images/config.png" width="400" alt="ZLLCY CLI HUB 配置页，按网络、通用和各工具分组管理配置项"> |
 
-主界面由四部分组成：新建任务输入区、任务队列、实时输出日志和底部状态栏；右上角提供「更新工具」和「配置」入口。
-
-![zllcy-cli-hub 配置页](docs/images/config.png)
-
-配置页按「网络 / 通用 / 各工具」自动分组，只保存与内置默认不同的配置项。
+<p align="center"><sub>主界面集中完成批量输入、排队执行、进度查看和日志输出；配置页按工具分组管理代理、下载目录、cookies 等参数</sub></p>
 
 ## 功能特性
 
