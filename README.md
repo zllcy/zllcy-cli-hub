@@ -47,13 +47,13 @@
 ### 工具管理
 
 - **工具自动更新**：支持检测并更新 `tdl / yt-dlp / deno / ffmpeg`。启动时后台检查一次，有新版本只在日志区提示；点击右上角「更新工具」可确认并自动下载安装，更新过程实时输出进度。
-- **独立工具目录**：每个工具固定存放在程序启动目录的 `tools/<工具名>/` 下，互不干扰；单文件资产原子替换，压缩包整包解压到各自目录，无需手动替换可执行文件。
+- **独立工具目录**：每个工具固定存放在用户目录的 `~/.zllcy-cli-hub/tools/<工具名>/` 下，升级或替换程序目录不会丢失，互不干扰；单文件资产原子替换，压缩包整包解压到各自目录，无需手动替换可执行文件。
 - **更新代理支持**：更新过程中的网络请求遵循配置里的代理设置。
 
 ### 扩展与发布
 
 - **可扩展工具架构**：通过 `ToolProvider` + `ServiceLoader` 注册新工具，工具配置、配置表单、配置读写、任务路由和界面会自动接入。
-- **Windows 便携版**：自带 Java 运行时，解压后直接运行 `ZLLCY CLI HUB.exe`；支持生成 zip 便携包，也可选生成 EXE 安装包。
+- **Windows 便携版**：自带 Java 运行时，解压后直接运行 `ZLLCY CLI HUB.exe`；外部工具不随包分发，首次启动后通过「更新工具」下载；支持生成 zip 便携包，也可选生成 EXE 安装包。
 
 ### 内置工具
 
@@ -65,7 +65,7 @@
 ## 使用流程
 
 1. 启动程序（便携版解压后运行 `ZLLCY CLI HUB.exe`，源码运行方式见下文「构建与运行」）。
-2. 首次使用若程序目录没有 `tools/`，点击右上角「更新工具」，按提示下载 `tdl / yt-dlp / deno / ffmpeg`。
+2. 首次使用若用户目录没有 `tools/`，点击右上角「更新工具」，按提示下载 `tdl / yt-dlp / deno / ffmpeg`。
 3. 在主界面输入区粘贴一个或多个链接，点击「添加任务」或按 `Ctrl+Enter` 提交。
 4. 在任务队列中查看状态和进度，需要时取消或重试；详情和错误信息显示在下方「输出日志」中。
 5. 需要代理、下载目录、输出模板或 cookies 时，点击右上角「配置」修改并保存。
@@ -89,13 +89,13 @@
 
 补充说明：代理留空时不会给工具加 `--proxy`（`yt-dlp` 仍会读取 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量）；cookies 文件不存在时会自动跳过并在日志里提示，不算错误；配置 JSON 的值统一按字符串处理。
 
-`tdl / yt-dlp / deno / ffmpeg` 固定放在程序启动目录各自的 `tools/<工具名>/` 目录下（如 `tools/tdl/tdl.exe`、`tools/ffmpeg/ffmpeg.exe`），由右上角「更新工具」自动下载/解压维护，不作为配置项展示，也不需要手动修改路径。需要手动上传的文件（目前是 cookies）是受管项：界面里是上传框，拖入或选择文件后会复制到受管路径，避免文件放在别处换机器后失效。
+`tdl / yt-dlp / deno / ffmpeg` 固定放在用户目录各自的 `~/.zllcy-cli-hub/tools/<工具名>/` 目录下（如 `~/.zllcy-cli-hub/tools/tdl/tdl.exe`、`~/.zllcy-cli-hub/tools/ffmpeg/ffmpeg.exe`），由右上角「更新工具」自动下载/解压维护，不作为配置项展示，也不需要手动修改路径。需要手动上传的文件（目前是 cookies）是受管项：界面里是上传框，拖入或选择文件后会复制到受管路径，避免文件放在别处换机器后失效。
 
 ### 工具自动更新说明
 
 - 启动时在后台检查一次，只把结果写入输出日志；发现新版本时提示点击「更新工具」，不会自动下载。
 - 手动点击「更新工具」会展示可更新列表，确认后下载并安装，更新过程输出实时进度日志。
-- 单文件资产（如 `yt-dlp.exe`）直接原子替换；zip 包（如 `tdl`、`deno`）整包解压到各自 `tools/<工具名>/` 目录；`ffmpeg` 解压包内 `bin/` 到 `tools/ffmpeg/`。
+- 单文件资产（如 `yt-dlp.exe`）直接原子替换；zip 包（如 `tdl`、`deno`）整包解压到各自 `~/.zllcy-cli-hub/tools/<工具名>/` 目录；`ffmpeg` 解压包内 `bin/` 到 `~/.zllcy-cli-hub/tools/ffmpeg/`。
 - 更新过程中的网络请求会使用配置里的代理设置。
 
 ## 目录结构
@@ -145,7 +145,7 @@ powershell -ExecutionPolicy Bypass -File package\package-windows.ps1
 
 默认产物：
 
-- `dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe`：自带 Java 运行时的免安装版，仓库里的 `tools/` 会复制到 exe 旁边，可整体复制到其他电脑运行；
+- `dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe`：自带 Java 运行时的免安装版，不附带 `tools/`，首次启动后点右上角「更新工具」下载外部工具到用户目录 `.zllcy-cli-hub/tools/`；配置与 `cookies` 同样保存在用户目录 `.zllcy-cli-hub` 下；
 - `dist\ZLLCY-CLI-HUB-<版本>-windows-x64.zip`：上述目录的压缩包。
 
 生成 EXE 安装包（需要安装 [WiX Toolset v3](https://github.com/wixtoolset/wix3/releases)，并把它的 `bin` 目录加入 `PATH`）：
@@ -154,7 +154,7 @@ powershell -ExecutionPolicy Bypass -File package\package-windows.ps1
 powershell -ExecutionPolicy Bypass -File package\package-windows.ps1 -Installer
 ```
 
-安装包输出到 `dist\installer\`，不会自动带上 `tools/`，首次启动后点右上角「更新工具」下载工具即可，也可以把 `tools/` 放到安装目录的 exe 旁边。其他参数：
+安装包输出到 `dist\installer\`，同样不附带 `tools/`，首次启动后点右上角「更新工具」下载工具到用户目录 `.zllcy-cli-hub/tools/` 即可。其他参数：
 
 | 参数 | 作用 |
 | --- | --- |
@@ -270,9 +270,9 @@ public final class DemoToolProvider implements ToolProvider {
 
     private static final List<SettingSection> SETTINGS = List.of(
             SettingSection.of("demo",
-                    // 可执行文件路径：普通文件输入框，默认指向 tools/demo/demo.exe，由「更新工具」自动维护
+                    // 可执行文件路径：普通文件输入框，通常指向用户目录 .zllcy-cli-hub/tools/demo/demo.exe，由「更新工具」自动维护
                     SettingField.file("demo.path", "demo.exe",
-                            "示例工具可执行文件，默认 tools/demo/demo.exe"),
+                            "示例工具可执行文件，通常位于用户目录 .zllcy-cli-hub/tools/demo/demo.exe"),
                     SettingField.charset("demo.charset", "输出编码", "一般保持 UTF-8")
                             .withDefault("UTF-8")));
 
@@ -329,9 +329,9 @@ public List<ToolUpdater> updaters() {
 }
 ```
 
-- 更新器 id 全局唯一，目标路径直接传给更新器（相对路径按程序启动目录解析）；
-- 资产是 `.exe` 时直接原子替换；是 `.zip` 时整包解压到目标可执行文件所在目录（如 `tools/tdl/`），要求压缩包根目录直接包含目标 exe；
-- 特殊来源（例如 ffmpeg 从 gyan.dev 取 zip 并把包内 `bin/` 整体解压到 `tools/ffmpeg`）可以直接实现 `ToolUpdater`，参考 `FfmpegUpdater`。
+- 更新器 id 全局唯一，目标路径直接传给更新器（相对路径按用户目录 `.zllcy-cli-hub` 解析）；
+- 资产是 `.exe` 时直接原子替换；是 `.zip` 时整包解压到目标可执行文件所在目录（如 `~/.zllcy-cli-hub/tools/tdl/`），要求压缩包根目录直接包含目标 exe；
+- 特殊来源（例如 ffmpeg 从 gyan.dev 取 zip 并把包内 `bin/` 整体解压到 `~/.zllcy-cli-hub/tools/ffmpeg`）可以直接实现 `ToolUpdater`，参考 `FfmpegUpdater`。
 
 ### 路由优先级
 

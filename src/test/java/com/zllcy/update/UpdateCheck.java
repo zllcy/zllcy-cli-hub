@@ -12,6 +12,7 @@ import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -54,6 +55,7 @@ public final class UpdateCheck {
         checkReleaseJsonExtraction();
         checkProxyParsing();
         checkRegistryUpdaters();
+        checkRelativeTargets();
         checkZipExtraction();
         checkEndToEndUpdate();
         checkFailureIsolation();
@@ -156,6 +158,54 @@ public final class UpdateCheck {
             }
         });
         ok("没有声明更新器的 provider 默认返回空列表", custom.updaters().isEmpty());
+    }
+
+    private static void checkRelativeTargets() throws Exception {
+        System.out.println("[更新目标按用户目录解析]");
+        Path root = Files.createTempDirectory("zllcy-cli-hub-update-home");
+        String previous = System.getProperty("zllcy.home");
+        try {
+            System.setProperty("zllcy.home", root.toString());
+            Config config = config(new LinkedHashMap<>());
+            FakeTransport transport = new FakeTransport();
+            transport.texts.put(TDL_API, releaseJson("v0.20.4", "tdl_Linux_64bit.zip",
+                    "https://example.com/tdl-linux.zip", "tdl_Windows_64bit.zip", TDL_URL));
+            transport.downloads.put(TDL_URL, zip(Map.of(
+                    "tdl.exe", "Version: 0.20.4\n".getBytes(StandardCharsets.UTF_8))));
+            UpdateEnvironment env = new UpdateEnvironment(transport, new FileContentProbe());
+
+            GitHubReleaseUpdater tdl = new GitHubReleaseUpdater("tdl", "tdl",
+                    Paths.get("tools", "tdl", "tdl.exe"),
+                    "iyear/tdl", "tdl_Windows_64bit.zip", List.of("version"),
+                    lines -> VersionParsers.afterPrefix(lines, "Version:"));
+            tdl.install(tdl.check(config, env), config, env, line -> {
+            });
+            Path expectedTdl = root.resolve("tools").resolve("tdl").resolve("tdl.exe");
+            ok("GitHub 更新器的相对目标落到用户目录 tools/ 下",
+                    Files.isRegularFile(expectedTdl)
+                            && Files.readString(expectedTdl).startsWith("Version: 0.20.4"));
+
+            transport.texts.put(FfmpegUpdater.RELEASE_VERSION_URL, "9.1\n");
+            transport.downloads.put(FfmpegUpdater.DOWNLOAD_URL, zip(Map.of(
+                    "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe",
+                    "ffmpeg version 9.1\n".getBytes(StandardCharsets.UTF_8),
+                    "ffmpeg-9.1-essentials_build/bin/ffprobe.exe",
+                    "ffprobe version 9.1\n".getBytes(StandardCharsets.UTF_8))));
+            FfmpegUpdater ffmpeg = new FfmpegUpdater(Paths.get("tools", "ffmpeg"));
+            ffmpeg.install(ffmpeg.check(config, env), config, env, line -> {
+            });
+            Path expectedFfmpeg = root.resolve("tools").resolve("ffmpeg").resolve("ffmpeg.exe");
+            ok("ffmpeg 更新器的相对目标落到用户目录 tools/ 下",
+                    Files.isRegularFile(expectedFfmpeg)
+                            && Files.isRegularFile(expectedFfmpeg.resolveSibling("ffprobe.exe")));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("zllcy.home");
+            } else {
+                System.setProperty("zllcy.home", previous);
+            }
+            deleteTree(root);
+        }
     }
 
     private static void checkZipExtraction() throws Exception {

@@ -15,8 +15,8 @@ import java.util.List;
 
 /**
  * 注册 yt-dlp 工具及其配置项（cookies、输出编码）。
- * 可执行文件、deno、ffmpeg 分别固定放在程序启动目录的 tools/yt-dlp/、tools/deno/、tools/ffmpeg/ 下，
- * 由「更新工具」维护；cookies 复制到用户目录 ~/.zllcy-cli-hub/cookies/ 下。
+ * 可执行文件、deno、ffmpeg 分别固定放在用户目录 ~/.zllcy-cli-hub/tools/yt-dlp/、
+ * tools/deno/、tools/ffmpeg/ 下，由「更新工具」维护；cookies 复制到用户目录 ~/.zllcy-cli-hub/cookies/ 下。
  *
  * @author zllcy
  */

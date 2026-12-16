@@ -75,7 +75,7 @@ final class UpdateFiles {
 
     /**
      * 只解压压缩包里某个目录下的全部文件，并把该目录当作目标根（例如 gyan ffmpeg 包里的
-     * {@code ffmpeg-x.y-essentials_build/bin/} 整体解压到 tools/ffmpeg）。
+     * {@code ffmpeg-x.y-essentials_build/bin/} 整体解压到 ~/.zllcy-cli-hub/tools/ffmpeg）。
      */
     static void extractDirectory(Path zip, Path targetDir, String entryPrefix) throws IOException {
         Path root = prepareRoot(targetDir);

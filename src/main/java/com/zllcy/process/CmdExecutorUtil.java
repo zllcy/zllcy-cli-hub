@@ -38,7 +38,7 @@ public final class CmdExecutorUtil {
         if (looksLikePath(executable) && !Files.isRegularFile(executable)) {
             return CommandResult.notLaunched(
                     "找不到可执行文件: " + executable
-                            + "（请点击右上角「更新工具」下载，或检查程序目录的 tools/ 下的对应工具目录）");
+                            + "（请点击右上角「更新工具」下载，或检查用户目录 .zllcy-cli-hub/tools/ 下的对应工具目录）");
         }
 
         ProcessBuilder builder = new ProcessBuilder(command);

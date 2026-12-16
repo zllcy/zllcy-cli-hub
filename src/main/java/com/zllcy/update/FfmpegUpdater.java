@@ -1,5 +1,6 @@
 package com.zllcy.update;
 
+import com.zllcy.config.AppPaths;
 import com.zllcy.config.Config;
 
 import java.io.IOException;
@@ -13,7 +14,7 @@ import java.util.function.Consumer;
  * ffmpeg 更新：从 gyan.dev 的 release 构建更新安装目录里的 ffmpeg 相关文件。
  * <p>
  * 不引入 7z 解压依赖，选 essentials 的 zip 包；把包内 {@code bin/} 目录整体解压到
- * 目标目录（默认 {@code tools/ffmpeg}）。
+ * 目标目录（如用户目录 {@code ~/.zllcy-cli-hub/tools/ffmpeg}）。
  *
  * @author zllcy
  */
@@ -28,9 +29,14 @@ public final class FfmpegUpdater implements ToolUpdater {
 
     private final Path dir;
 
-    /** @param dir ffmpeg 安装目录（相对路径按程序启动目录解析） */
+    /** @param dir ffmpeg 安装目录（相对路径按用户数据目录 ~/.zllcy-cli-hub 解析） */
     public FfmpegUpdater(Path dir) {
-        this.dir = Objects.requireNonNull(dir, "dir").toAbsolutePath().normalize();
+        this.dir = Objects.requireNonNull(dir, "dir");
+    }
+
+    /** 实际安装目录：相对路径在每次使用时按当前用户数据目录解析 */
+    private Path dirPath() {
+        return AppPaths.resolveHome(dir);
     }
 
     @Override
@@ -45,8 +51,9 @@ public final class FfmpegUpdater implements ToolUpdater {
 
     @Override
     public UpdateStatus check(Config config, UpdateEnvironment env) throws Exception {
-        Path ffmpeg = dir.resolve("ffmpeg.exe");
-        Path ffprobe = dir.resolve("ffprobe.exe");
+        Path resolvedDir = dirPath();
+        Path ffmpeg = resolvedDir.resolve("ffmpeg.exe");
+        Path ffprobe = resolvedDir.resolve("ffprobe.exe");
         boolean complete = Files.isRegularFile(ffmpeg) && Files.isRegularFile(ffprobe);
         String current = readInstalledVersion(ffmpeg, env);
 
@@ -70,21 +77,22 @@ public final class FfmpegUpdater implements ToolUpdater {
         if (status == null || !status.updateAvailable()) {
             throw new IOException("ffmpeg 没有可用的更新");
         }
+        Path resolvedDir = dirPath();
         Path tempDir = Files.createTempDirectory("zllcy-cli-hub-update-");
         try {
             Path zip = tempDir.resolve("ffmpeg-release-essentials.zip");
             UpdateFiles.download(env.transport(), DOWNLOAD_URL, config, zip, name(), log);
             String prefix = UpdateFiles.findDirectoryPrefix(zip, REQUIRED);
-            log.accept("[更新] 正在解压 ffmpeg 到 " + dir);
+            log.accept("[更新] 正在解压 ffmpeg 到 " + resolvedDir);
             try {
-                UpdateFiles.extractDirectory(zip, dir, prefix);
+                UpdateFiles.extractDirectory(zip, resolvedDir, prefix);
             } catch (IOException e) {
-                throw new IOException("无法解压到 " + dir + "：" + e.getMessage()
+                throw new IOException("无法解压到 " + resolvedDir + "：" + e.getMessage()
                         + "（若 ffmpeg 正在运行，请先结束相关任务后重试）", e);
             }
-            if (!Files.isRegularFile(dir.resolve("ffmpeg.exe"))
-                    || !Files.isRegularFile(dir.resolve("ffprobe.exe"))) {
-                throw new IOException("解压完成，但 " + dir + " 里缺少 ffmpeg.exe 或 ffprobe.exe");
+            if (!Files.isRegularFile(resolvedDir.resolve("ffmpeg.exe"))
+                    || !Files.isRegularFile(resolvedDir.resolve("ffprobe.exe"))) {
+                throw new IOException("解压完成，但 " + resolvedDir + " 里缺少 ffmpeg.exe 或 ffprobe.exe");
             }
             log.accept("[更新] ffmpeg 已更新到 " + status.latestVersion());
         } finally {

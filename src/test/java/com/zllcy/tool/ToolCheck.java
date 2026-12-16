@@ -1,5 +1,6 @@
 package com.zllcy.tool;
 
+import com.zllcy.config.AppPaths;
 import com.zllcy.config.Config;
 import com.zllcy.config.SettingField;
 import com.zllcy.config.SettingSection;
@@ -39,6 +40,7 @@ public final class ToolCheck {
         checkToolOrder();
         checkRegistryErrors();
         checkMissingExecutableMessage();
+        checkToolPaths();
         checkCustomProviderSettings();
         checkNoMatchingTool();
 
@@ -193,13 +195,32 @@ public final class ToolCheck {
                 !missingResult.launched() && !missingResult.ok()
                         && missingResult.reason().contains("找不到可执行文件")
                         && missingResult.reason().contains("更新工具"));
+    }
 
-        Path tools = ToolPaths.resolve(ToolPaths.TOOLS_DIR);
-        ok("内置工具在启动目录 tools/ 下各自占一个独立目录",
-                ToolPaths.resolve(ToolPaths.TDL).equals(tools.resolve("tdl").resolve("tdl.exe"))
-                        && ToolPaths.resolve(ToolPaths.YTDLP).equals(tools.resolve("yt-dlp").resolve("yt-dlp.exe"))
-                        && ToolPaths.resolve(ToolPaths.DENO).equals(tools.resolve("deno").resolve("deno.exe"))
-                        && ToolPaths.resolve(ToolPaths.FFMPEG_DIR).equals(tools.resolve("ffmpeg")));
+    private static void checkToolPaths() throws Exception {
+        System.out.println("[工具目录位置]");
+        Path root = Files.createTempDirectory("zllcy-cli-hub-toolpaths");
+        String previous = System.getProperty("zllcy.home");
+        try {
+            System.setProperty("zllcy.home", root.toString());
+            Path home = root.toAbsolutePath().normalize();
+            Path tools = home.resolve("tools");
+            is("外部工具目录位于用户数据目录 .zllcy-cli-hub/tools",
+                    ToolPaths.resolve(ToolPaths.TOOLS_DIR), tools);
+            is("AppPaths.toolsDir 与工具路径一致", AppPaths.toolsDir(), tools);
+            ok("内置工具在用户目录 tools/ 下各自占一个独立目录",
+                    ToolPaths.resolve(ToolPaths.TDL).equals(tools.resolve("tdl").resolve("tdl.exe"))
+                            && ToolPaths.resolve(ToolPaths.YTDLP).equals(tools.resolve("yt-dlp").resolve("yt-dlp.exe"))
+                            && ToolPaths.resolve(ToolPaths.DENO).equals(tools.resolve("deno").resolve("deno.exe"))
+                            && ToolPaths.resolve(ToolPaths.FFMPEG_DIR).equals(tools.resolve("ffmpeg")));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("zllcy.home");
+            } else {
+                System.setProperty("zllcy.home", previous);
+            }
+            deleteRecursively(root);
+        }
     }
 
     /** 新工具只需要 provider + service 注册：这里验它的配置声明会自动进入 schema 和配置读写 */

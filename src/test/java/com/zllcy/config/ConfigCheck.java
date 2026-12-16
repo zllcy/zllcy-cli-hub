@@ -332,7 +332,7 @@ public final class ConfigCheck {
 
     /**
      * 受管文件的落地规则由各工具通过 schema 声明；这里验声明的内容和 {@link ManagedFiles#install}
-     * 的复制逻辑，只是目标换成临时目录——界面那边目标是启动目录的相对路径，不能测。
+     * 的复制逻辑，只是目标换成临时目录——界面那边的目标要通过 AppPaths 解析，不能直接测。
      */
     private static void checkManagedUpload(Path dir) throws Exception {
         System.out.println("[受管文件上传]");
@@ -349,7 +349,7 @@ public final class ConfigCheck {
                         && schema.field("ytdlp.ffmpeg") == null);
         ok("普通配置项不受管（也就是不会长出上传框）", !schema.field("proxy.url").isManaged());
         ok("没见过的配置键返回 null", schema.field("ytdlp.cookies.weibo") == null);
-        // 相对路径按程序启动目录解析；两层是布局要求，可执行文件/凭据不摊在根目录
+        // 相对路径按用户数据目录解析；两层是布局要求，可执行文件/凭据不摊在根目录
         Path managed = Paths.get(schema.field("ytdlp.cookies.youtube").managed().path());
         ok("落地路径是相对路径", !managed.isAbsolute());
         is("落在子目录里", managed.getNameCount(), 2);
@@ -370,7 +370,7 @@ public final class ConfigCheck {
         ManagedFiles.install(Paths.get(dir.toString(), "sub", "..", "cookies-youtube.txt"), target);
         is("源就是目标时原样不动", Files.readString(target, StandardCharsets.UTF_8), "second");
 
-        // 目标子目录还不存在（tools/、cookies/ 第一次上传就是这样）：得自己建，
+        // 目标子目录还不存在（受管目录第一次上传就是这样）：得自己建，
         // 不然真实布局下每次上传都是 NoSuchFileException
         Path nested = dir.resolve("bin").resolve("yt-dlp.exe");
         ManagedFiles.install(source, nested);
@@ -607,9 +607,14 @@ public final class ConfigCheck {
                     override.resolve("config.json"));
             is("cookies 目录也在应用数据根目录下", AppPaths.cookiesDir(),
                     override.resolve("cookies"));
+            is("tools 目录也在应用数据根目录下", AppPaths.toolsDir(),
+                    override.resolve("tools"));
             is("受管 cookies 的相对路径按用户目录解析",
                     AppPaths.resolveHome("cookies/cookies-youtube.txt"),
                     override.resolve("cookies").resolve("cookies-youtube.txt"));
+            is("工具的相对路径也按用户目录解析",
+                    AppPaths.resolveHome(Paths.get("tools", "tdl", "tdl.exe")),
+                    override.resolve("tools").resolve("tdl").resolve("tdl.exe"));
 
             Properties cookieProps = new Properties();
             cookieProps.setProperty("ytdlp.cookies.youtube", "cookies/cookies-youtube.txt");

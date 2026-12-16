@@ -1,5 +1,6 @@
 package com.zllcy.update;
 
+import com.zllcy.config.AppPaths;
 import com.zllcy.config.Config;
 import com.zllcy.config.ManagedFiles;
 
@@ -17,8 +18,8 @@ import java.util.regex.Pattern;
  * 从 GitHub Releases 最新版本更新一个受管工具。
  * <p>
  * 单文件资产（如 yt-dlp.exe）下载后直接原子替换；zip 资产（如 tdl、deno）整包解压到
- * 目标可执行文件所在目录（如 {@code tools/tdl/}、{@code tools/deno/}），不单独挑文件。
- * 每个工具一个独立目录，压缩包里的附带文件也留在该工具目录内。
+ * 目标可执行文件所在目录（如用户目录 {@code ~/.zllcy-cli-hub/tools/tdl/}、{@code tools/deno/}），
+ * 不单独挑文件。每个工具一个独立目录，压缩包里的附带文件也留在该工具目录内。
  *
  * @author zllcy
  */
@@ -46,7 +47,7 @@ public final class GitHubReleaseUpdater implements ToolUpdater {
     /**
      * @param id          更新器 id
      * @param name        显示名
-     * @param target      工具可执行文件的安装路径（相对路径按程序启动目录解析）
+     * @param target      工具可执行文件的安装路径（相对路径按用户数据目录 ~/.zllcy-cli-hub 解析）
      * @param repo        GitHub 仓库 owner/repo
      * @param assetName   最新 release 里对应的资产文件名（.exe 或 .zip）
      * @param versionArgs 读取本地版本的参数（如 --version / version）
@@ -57,7 +58,7 @@ public final class GitHubReleaseUpdater implements ToolUpdater {
                                 VersionParser parser) {
         this.id = Objects.requireNonNull(id, "id");
         this.name = Objects.requireNonNull(name, "name");
-        this.target = Objects.requireNonNull(target, "target").toAbsolutePath().normalize();
+        this.target = Objects.requireNonNull(target, "target");
         this.repo = Objects.requireNonNull(repo, "repo");
         this.assetName = Objects.requireNonNull(assetName, "assetName");
         this.versionArgs = List.copyOf(Objects.requireNonNull(versionArgs, "versionArgs"));
@@ -78,9 +79,14 @@ public final class GitHubReleaseUpdater implements ToolUpdater {
         return "https://api.github.com/repos/" + repo + "/releases/latest";
     }
 
+    /** 实际安装位置：相对路径在每次使用时按当前用户数据目录解析 */
+    private Path targetPath() {
+        return AppPaths.resolveHome(target);
+    }
+
     @Override
     public UpdateStatus check(Config config, UpdateEnvironment env) throws Exception {
-        String current = readInstalledVersion(target, env);
+        String current = readInstalledVersion(targetPath(), env);
         String json = env.transport().getText(releaseApiUrl(), config);
         String tag = extractTag(json);
         if (tag == null || tag.isBlank()) {
@@ -108,14 +114,15 @@ public final class GitHubReleaseUpdater implements ToolUpdater {
         if (status.downloadUrl().isBlank()) {
             throw new IOException(name + " 更新缺少下载地址");
         }
+        Path resolvedTarget = targetPath();
         Path tempDir = Files.createTempDirectory("zllcy-cli-hub-update-");
         try {
             Path downloaded = tempDir.resolve(safeFileName(assetName));
             UpdateFiles.download(env.transport(), status.downloadUrl(), config, downloaded, name, log);
             if (assetName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                Path destination = target.getParent();
+                Path destination = resolvedTarget.getParent();
                 if (destination == null) {
-                    throw new IOException("目标路径没有上级目录，无法解压：" + target);
+                    throw new IOException("目标路径没有上级目录，无法解压：" + resolvedTarget);
                 }
                 log.accept("[更新] 正在解压 " + name + " 到 " + destination);
                 try {
@@ -124,11 +131,12 @@ public final class GitHubReleaseUpdater implements ToolUpdater {
                     throw new IOException("无法解压到 " + destination + "：" + e.getMessage()
                             + "（若 " + name + " 正在运行，请先结束相关任务后重试）", e);
                 }
-                if (!Files.isRegularFile(target)) {
-                    throw new IOException("压缩包已解压到 " + destination + "，但没有找到 " + target.getFileName());
+                if (!Files.isRegularFile(resolvedTarget)) {
+                    throw new IOException("压缩包已解压到 " + destination + "，但没有找到 "
+                            + resolvedTarget.getFileName());
                 }
             } else {
-                installFile(downloaded, target, log);
+                installFile(downloaded, resolvedTarget, log);
             }
             log.accept("[更新] " + name + " 已更新到 " + status.latestVersion());
         } finally {

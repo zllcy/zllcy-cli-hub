@@ -377,14 +377,8 @@ if (-not (Test-Path -LiteralPath $exePath)) {
     Fail "打包完成但未找到可执行文件：$exePath"
 }
 
-# 外部工具目录必须和 exe 同一层：程序按启动目录解析相对路径（cookies 存在用户目录下，不随包复制）
-if (Test-Path -LiteralPath (Join-Path $root 'tools')) {
-    Write-Step '复制外部工具 tools/'
-    Copy-Item -LiteralPath (Join-Path $root 'tools') -Destination (Join-Path $imageDir 'tools') -Recurse
-}
-else {
-    Write-Host '提示：仓库里没有 tools/，首次启动后点右上角「更新工具」下载工具即可。'
-}
+# 外部工具不随包分发：首次启动后由用户点右上角「更新工具」下载到用户目录 .zllcy-cli-hub/tools/
+Write-Host '提示：外部工具不打包，首次启动后点右上角「更新工具」下载即可。'
 
 if (-not $NoZip) {
     Write-Step '压缩便携版'
@@ -438,4 +432,4 @@ if ($installerPath) {
     Write-Host "  EXE 安装包：$installerPath"
 }
 Write-Host ''
-Write-Host '说明：便携版解压后直接运行 ZLLCY CLI HUB.exe；tools/ 需要和 exe 放在同一层，cookies 存在用户目录 .zllcy-cli-hub 下。'
+Write-Host '说明：便携版解压后直接运行 ZLLCY CLI HUB.exe；外部工具不随包附带，首次启动后点右上角「更新工具」下载到用户目录 .zllcy-cli-hub/tools/；配置与 cookies 同样保存在用户目录 .zllcy-cli-hub 下。'
