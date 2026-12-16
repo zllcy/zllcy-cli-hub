@@ -14,7 +14,7 @@ import java.util.List;
  * {@link ToolRegistry#load()} 会用 {@link java.util.ServiceLoader} 自动发现。
  * <p>
  * {@link #settings()} 只描述配置项（不依赖配置值），供配置对话框和写盘顺序使用；
- * 默认值仍写在 {@code src/main/resources/config.properties} 里。
+ * 默认值通过 {@code SettingField.withDefault(...)} 在代码里声明，不依赖资源模板。
  *
  * @author zllcy
  */

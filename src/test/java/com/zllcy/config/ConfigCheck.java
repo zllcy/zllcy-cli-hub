@@ -13,10 +13,11 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * 配置存读的自检。全程在临时目录里跑，一个字节都不会碰项目根下真正的 {@code config.properties}。
+ * 配置存读的自检。全程在临时目录里跑，一个字节都不会碰用户目录下真正的系统配置。
  * <p>
  * 重点盖「存下去再读回来还是不是原来那个值」——这类 bug 过几天才以「路径怎么不对了」的形式出现。
  *
@@ -34,13 +35,13 @@ public final class ConfigCheck {
         Path root = Files.createTempDirectory("zllcy-cli-hub-check");
         try {
             // 每个用例一个独立目录：共用一个文件的话，前一个用例写进去的值会被后一个读到
-            checkSchemaCoversTemplate(tempDir(root, "schema"));
+            checkSchemaDefaults(tempDir(root, "schema"));
             checkRoundTrip(tempDir(root, "roundtrip"));
             checkPathSurvivesIntoConfig(tempDir(root, "path"));
-            checkOnlyDiffIsWritten(tempDir(root, "diff"));
+            checkFullConfigIsSaved(tempDir(root, "full"));
             checkUnchangedFileIsNotRewritten(tempDir(root, "unchanged"));
             checkForeignKeysSurvive(tempDir(root, "foreign"));
-            checkAllDefaultsRemovesFile(tempDir(root, "defaults"));
+            checkSaveDefaultsWritesFile(tempDir(root, "defaults"));
             checkBomStripped(tempDir(root, "bom"));
             checkCharsetWarningIsCollected(tempDir(root, "charset-warn"));
             checkCookieWarningGoesToCallback(tempDir(root, "cookies"));
@@ -48,8 +49,10 @@ public final class ConfigCheck {
             checkFfmpegUpload(tempDir(root, "ffmpeg-upload"));
             checkWarningsNeverReachStdout(tempDir(root, "silent"));
             checkDuplicateKeysRejected(tempDir(root, "duplicate"));
+            checkJsonFormat(tempDir(root, "json-format"));
+            checkAppPaths(tempDir(root, "app-paths"));
         } catch (IllegalStateException e) {
-            // 内置模板读不到（资源没拷进输出目录）后面每条都跑不下去；补一条收尾，免得打出一堆堆栈
+            // 配置构造失败后面每条都跑不下去；补一条收尾，免得打出一堆堆栈
             System.out.println("  FAIL  后续检查无法继续：" + e.getMessage());
             failed++;
         } finally {
@@ -63,29 +66,34 @@ public final class ConfigCheck {
         }
     }
 
-    /** 模板里的每个键界面都得能改到；反过来界面声明的每个键也得在模板里有默认值 */
-    private static void checkSchemaCoversTemplate(Path dir) {
-        System.out.println("[键表覆盖模板]");
-        Properties base;
-        try {
-            base = store(dir).base();
-        } catch (IllegalStateException e) {
-            // 资源没拷到输出目录就是这条；说清楚即可，不打堆栈
-            ok("读到了内置模板（" + e.getMessage() + "）", false);
-            return;
-        }
-        SettingsSchema schema = schema();
-        ok("模板里的键都被界面认识" + missing(base, schema),
-                schema.keys().containsAll(base.keySet()));
-        ok("界面声明的键在模板里都有默认值" + extra(base, schema),
-                base.keySet().containsAll(schema.keys()));
+    /** 默认值全部来自代码里的 schema，不依赖资源模板；每个 key 都必须能取到内置默认值 */
+    private static void checkSchemaDefaults(Path dir) {
+        System.out.println("[schema 内置默认值]");
+        ConfigStore store = store(dir);
+        Properties base = store.base();
+        SettingsSchema schema = store.schema();
+        ok("默认值键表与 schema 完全一致",
+                schema.keys().containsAll(base.keySet()) && base.keySet().containsAll(schema.keys()));
         ok("输出模板这一项在键表里", schema.keys().contains("output.template"));
+        is("代理默认值", base.getProperty("proxy.url"), "socks5://localhost:7897");
+        is("文件名模板默认值", base.getProperty("output.template"), "%(title)s [%(id)s].%(ext)s");
+        is("tdl 默认编码", base.getProperty("tdl.charset"), "UTF-8");
+        is("yt-dlp 默认编码", base.getProperty("ytdlp.charset"), "UTF-8");
+        is("YouTube cookies 默认路径", base.getProperty("ytdlp.cookies.youtube"),
+                "cookies/cookies-youtube.txt");
+        is("B 站 cookies 默认路径", base.getProperty("ytdlp.cookies.bilibili"),
+                "cookies/cookies-bilibili.txt");
         is("默认下载目录直接填成当前用户的完整路径",
                 base.getProperty("download.dir"), ConfigStore.defaultDownloadDir());
         ok("默认下载目录是绝对路径，使用正斜杠",
                 Paths.get(base.getProperty("download.dir")).isAbsolute()
                         && !base.getProperty("download.dir").contains("\\"));
-        ok("可执行文件路径不再出现在配置模板和界面键表里",
+        ok("SettingField 可以链式声明默认值",
+                SettingField.text("demo.key", "示例", "").withDefault("v").defaultValue().equals("v"));
+        ok("未声明默认值时为 null 会规整成空串",
+                new SettingField("demo.empty", "示例", "", SettingKind.TEXT, null, null)
+                        .defaultValue().isEmpty());
+        ok("可执行文件路径不再出现在配置键表和界面键表里",
                 List.of("tdl.path", "ytdlp.path", "ytdlp.deno", "ytdlp.ffmpeg").stream()
                         .allMatch(key -> !base.containsKey(key) && schema.field(key) == null));
         ok("通用分组排在最前（代理、通用），后面跟各工具分组",
@@ -133,24 +141,29 @@ public final class ConfigCheck {
                 Paths.get("C:\\Downloads\\我的 下载"));
     }
 
-    /**
-     * 只写与内置默认不同的项。「只有一项」这条还防着一个坑：算「现有内容」时如果拿覆盖文件当
-     * 完整配置读，缺的键会被当成空串，模板里凡是值非空的项都成了「被改成了空」——这里会数出 5 行。
-     */
-    private static void checkOnlyDiffIsWritten(Path dir) throws Exception {
-        System.out.println("[只写差异]");
+    /** 每次点击保存都写入全部配置项，而不是只写与默认不同的项 */
+    private static void checkFullConfigIsSaved(Path dir) throws Exception {
+        System.out.println("[保存全部配置项]");
         ConfigStore store = store(dir);
 
         Properties edited = store.effective();
         edited.setProperty("proxy.url", "http://127.0.0.1:1080");
         is("返回已写入", store.save(edited), ConfigStore.Outcome.WRITTEN);
 
-        List<String> lines = settingsLines(store.localPath());
-        is("覆盖文件里只有一项", lines.size(), 1);
-        is("就是改过的那一项", lines.get(0), "proxy.url=http://127.0.0.1:1080");
+        Properties local = store.local();
+        is("文件里写入了 schema 的全部项", local.keySet(), Set.copyOf(store.schema().keys()));
+        is("改过的那一项是编辑后的值", local.getProperty("proxy.url"), "http://127.0.0.1:1080");
+        is("没改的项按当前值一并写入", local.getProperty("output.template"),
+                store.base().getProperty("output.template"));
+        is("下载目录也写入完整的当前路径", local.getProperty("download.dir"),
+                ConfigStore.defaultDownloadDir());
+        String raw = Files.readString(store.localPath(), StandardCharsets.UTF_8);
+        ok("写出的文件是标准 JSON 对象",
+                raw.trim().startsWith("{") && raw.trim().endsWith("}"));
+        ok("默认项也出现在文件里", raw.contains("download.dir") && raw.contains("ytdlp.charset"));
     }
 
-    /** 内容没变就不该重写文件；用「塞一行注释看它还在不在」判定，不比 mtime——时间戳精度不可靠 */
+    /** 内容没变就不该重写文件；往 JSON 末尾塞空白（仍合法）看它还在不在，不比 mtime——时间戳精度不可靠 */
     private static void checkUnchangedFileIsNotRewritten(Path dir) throws Exception {
         System.out.println("[没改动就不重写]");
         ConfigStore store = store(dir);
@@ -159,21 +172,21 @@ public final class ConfigCheck {
         edited.setProperty("proxy.url", "http://127.0.0.1:1080");
         store.save(edited);
 
-        String handwritten = "# 这行是手写的，重写文件就会没";
+        String handwritten = "\n\n   ";
         Files.writeString(store.localPath(),
-                Files.readString(store.localPath(), StandardCharsets.UTF_8) + handwritten + "\n",
+                Files.readString(store.localPath(), StandardCharsets.UTF_8) + handwritten,
                 StandardCharsets.UTF_8);
+        String before = Files.readString(store.localPath(), StandardCharsets.UTF_8);
 
         ConfigStore second = store(dir);
         Properties same = second.effective();
         is("原样再存一次返回「没有改动」", second.save(same), ConfigStore.Outcome.UNCHANGED);
-        ok("手写注释还在（说明真的没重写）",
-                Files.readString(store.localPath(), StandardCharsets.UTF_8).contains(handwritten));
+        is("文件内容一个字节都没动", Files.readString(store.localPath(), StandardCharsets.UTF_8), before);
     }
 
     /**
      * 用户手写的、本工具不认识的键不能被悄悄删掉：保存时只写受管键的话，
-     * 文件里那行 {@code my.key=...} 会随下一次保存消失。
+     * 文件里那项 {@code my.key} 会随下一次保存消失。
      */
     private static void checkForeignKeysSurvive(Path dir) throws Exception {
         System.out.println("[不认识的键要留着]");
@@ -184,7 +197,10 @@ public final class ConfigCheck {
         store.save(edited);
 
         Files.writeString(store.localPath(),
-                Files.readString(store.localPath(), StandardCharsets.UTF_8) + "my.key=hello\n",
+                "{\n"
+                        + "  \"proxy.url\" : \"http://127.0.0.1:1080\",\n"
+                        + "  \"my.key\" : \"hello\"\n"
+                        + "}\n",
                 StandardCharsets.UTF_8);
 
         ConfigStore second = store(dir);
@@ -192,35 +208,38 @@ public final class ConfigCheck {
         next.setProperty("tdl.charset", "GBK");
         is("改了别的项之后返回已写入", second.save(next), ConfigStore.Outcome.WRITTEN);
         is("不认识的键还在", second.local().getProperty("my.key"), "hello");
+        is("认识的键也还在", second.local().getProperty("proxy.url"), "http://127.0.0.1:1080");
+        is("配置项被补全为全部写入", second.local().size(), second.schema().keys().size() + 1);
     }
 
-    /** 所有项都等于内置默认时，覆盖文件没有存在意义了 */
-    private static void checkAllDefaultsRemovesFile(Path dir) throws Exception {
-        System.out.println("[全部等于默认]");
+    /** 所有项都是默认值时，点保存同样写出完整配置文件；删掉文件才回到默认 */
+    private static void checkSaveDefaultsWritesFile(Path dir) throws Exception {
+        System.out.println("[全默认也完整保存]");
         ConfigStore store = store(dir);
-
-        Properties edited = store.effective();
-        edited.setProperty("proxy.url", "http://127.0.0.1:1080");
-        store.save(edited);
-        ok("先确认文件已经生成", Files.isRegularFile(store.localPath()));
+        ok("之前没有配置文件", store.local().isEmpty());
 
         Properties defaults = store.base();
-        is("存一份全默认的 → 文件被删掉", store.save(defaults), ConfigStore.Outcome.REMOVED);
-        ok("文件确实没了", !Files.isRegularFile(store.localPath()));
+        is("存一份全默认的 → 写入文件", store.save(defaults), ConfigStore.Outcome.WRITTEN);
+        ok("文件已经生成", Files.isRegularFile(store.localPath()));
+        is("文件里是全部配置项", store.local().size(), store.schema().keys().size());
 
-        // 反向：文件里还有不认识的键时不能删，那会连用户的键一起带走
-        store.save(defaults);
-        Files.writeString(store.localPath(), "my.key=hello\n", StandardCharsets.UTF_8);
         ConfigStore second = store(dir);
-        is("有外来键时不能删文件", second.save(second.base()), ConfigStore.Outcome.UNCHANGED);
-        ok("文件还在", Files.isRegularFile(second.localPath()));
+        is("原样再存一次返回「没有改动」", second.save(second.base()), ConfigStore.Outcome.UNCHANGED);
+
+        // 外来键保留：手动留下一个不认识的键，保存后补全所有配置项且不丢它
+        Files.writeString(store.localPath(), "{\n  \"my.key\" : \"hello\"\n}\n", StandardCharsets.UTF_8);
+        ConfigStore third = store(dir);
+        is("有外来键时保存默认值", third.save(third.base()), ConfigStore.Outcome.WRITTEN);
+        is("外来键还在", third.local().getProperty("my.key"), "hello");
+        is("配置项被完整补全", third.local().size(), third.schema().keys().size() + 1);
     }
 
-    /** 记事本存 UTF-8 会带 BOM，不处理的话第一个键就永远匹配不上了 */
+    /** 记事本存 UTF-8 会带 BOM，不处理的话 JSON 可能解析失败 */
     private static void checkBomStripped(Path dir) throws Exception {
         System.out.println("[BOM]");
-        Path file = dir.resolve("bom.properties");
-        Files.writeString(file, (char) 0xFEFF + "tdl.charset=GBK\n", StandardCharsets.UTF_8);
+        Path file = dir.resolve("bom.json");
+        Files.writeString(file, (char) 0xFEFF + "{\"tdl.charset\": \"GBK\"}",
+                StandardCharsets.UTF_8);
 
         ConfigStore store = new ConfigStore(file, schema());
         is("BOM 被剥掉了，键名没被污染", store.local().getProperty("tdl.charset"), "GBK");
@@ -521,6 +540,76 @@ public final class ConfigCheck {
         return captured.toString(StandardCharsets.UTF_8);
     }
 
+    /** JSON 文件本身：转义、中文字符、损坏文件与顶层不是对象时的报错 */
+    private static void checkJsonFormat(Path dir) throws Exception {
+        System.out.println("[JSON 格式与转义]");
+        ConfigStore store = store(dir);
+        String tricky = "%(title)s \"引号\" \\ 反斜杠\n换行\tTab.%(ext)s";
+        Properties edited = store.effective();
+        edited.setProperty("output.template", tricky);
+        edited.setProperty("download.dir", "D:/下载/目录");
+        is("写入成功", store.save(edited), ConfigStore.Outcome.WRITTEN);
+
+        String raw = Files.readString(store.localPath(), StandardCharsets.UTF_8);
+        ok("保存出的文件是标准 JSON（带缩进和换行）",
+                raw.startsWith("{") && raw.contains("\n") && raw.endsWith("\n"));
+        Properties read = store(dir).local();
+        is("引号、反斜杠、换行、Tab 原样读回", read.getProperty("output.template"), tricky);
+        is("中文目录原样读回", read.getProperty("download.dir"), "D:/下载/目录");
+
+        Files.writeString(store.localPath(), "{ not json", StandardCharsets.UTF_8);
+        String badMessage = null;
+        try {
+            store(dir).local();
+        } catch (IllegalStateException e) {
+            badMessage = e.getMessage();
+        }
+        ok("非法 JSON 会被拒绝并说明原因（" + badMessage + "）",
+                badMessage != null && badMessage.contains("JSON"));
+
+        Files.writeString(store.localPath(), "[\"proxy.url\"]", StandardCharsets.UTF_8);
+        boolean arrayRejected = false;
+        try {
+            store(dir).local();
+        } catch (IllegalStateException e) {
+            arrayRejected = true;
+        }
+        ok("JSON 顶层不是对象时会被拒绝", arrayRejected);
+    }
+
+    private static void checkAppPaths(Path dir) throws Exception {
+        System.out.println("[系统配置路径]");
+        String previous = System.getProperty("zllcy.home");
+        try {
+            System.clearProperty("zllcy.home");
+            Path defaultHome = Paths.get(System.getProperty("user.home"), ".zllcy-cli-hub")
+                    .toAbsolutePath().normalize();
+            is("系统配置目录默认在用户目录 .zllcy-cli-hub 下",
+                    AppPaths.home().toAbsolutePath().normalize(), defaultHome);
+            is("系统配置文件名是 config.json",
+                    AppPaths.configFile().toAbsolutePath().normalize(),
+                    defaultHome.resolve("config.json"));
+
+            System.setProperty("zllcy.home", dir.toString());
+            Path override = dir.toAbsolutePath().normalize();
+            is("可用 zllcy.home 覆盖系统配置目录", AppPaths.home(), override);
+            is("覆盖后配置文件落在该目录下", AppPaths.configFile(),
+                    override.resolve("config.json"));
+
+            ConfigStore nested = new ConfigStore(override.resolve("nested").resolve("config.json"), schema());
+            Properties edited = nested.effective();
+            edited.setProperty("proxy.url", "socks5://127.0.0.1:1080");
+            is("配置目录尚不存在时首次保存成功", nested.save(edited), ConfigStore.Outcome.WRITTEN);
+            ok("保存时自动创建了配置目录与文件", Files.isRegularFile(nested.localPath()));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("zllcy.home");
+            } else {
+                System.setProperty("zllcy.home", previous);
+            }
+        }
+    }
+
     private static Path tempDir(Path root, String name) throws Exception {
         return Files.createDirectories(root.resolve(name));
     }
@@ -536,41 +625,7 @@ public final class ConfigCheck {
     }
 
     private static ConfigStore store(Path dir) {
-        return new ConfigStore(dir.resolve("config.properties"), schema());
-    }
-
-    private static String missing(Properties base, SettingsSchema schema) {
-        List<String> missing = new ArrayList<>();
-        for (Object key : base.keySet()) {
-            if (!schema.keys().contains(key)) {
-                missing.add(String.valueOf(key));
-            }
-        }
-        return missing.isEmpty() ? "" : "（漏了 " + String.join(", ", missing) + "）";
-    }
-
-    private static String extra(Properties base, SettingsSchema schema) {
-        List<String> extra = new ArrayList<>();
-        for (String key : schema.keys()) {
-            if (!base.containsKey(key)) {
-                extra.add(key);
-            }
-        }
-        return extra.isEmpty() ? "" : "（模板里缺 " + String.join(", ", extra) + "）";
-    }
-
-    /** 取文件里真正是配置项的那些行，注释和空行不算 */
-    private static List<String> settingsLines(Path file) throws Exception {
-        List<String> result = new ArrayList<>();
-        try (Stream<String> lines = Files.lines(file, StandardCharsets.UTF_8)) {
-            for (String line : (Iterable<String>) lines::iterator) {
-                String trimmed = line.trim();
-                if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                    result.add(trimmed);
-                }
-            }
-        }
-        return result;
+        return new ConfigStore(dir.resolve("config.json"), schema());
     }
 
     private static void deleteRecursively(Path dir) throws Exception {

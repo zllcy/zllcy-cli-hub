@@ -54,13 +54,13 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * 配置对话框。改的是工作目录下的覆盖文件，不动打进 jar 的模板。
+ * 配置对话框。保存时把全部配置项写入用户目录下的系统配置文件，不动代码里声明的内置默认值。
  * <p>
  * 表单按 {@link ConfigStore#schema()} 自动生成：内置通用项和各工具声明的配置项都从同一份定义来，
  * 加新工具时这里不用改。
  * <p>
  * 显示内置默认值而不是解析后的值：默认下载目录由 {@link ConfigStore#base()} 补成当前用户的完整路径，
- * 显示的就是这份默认值，不改动则保存时不会写出覆盖项。
+ * 显示的就是这份默认值；不改动直接保存也会把这份完整配置写入用户目录的 JSON。
  *
  * @author zllcy
  */
@@ -87,12 +87,11 @@ public final class ConfigDialog extends Stage {
         setTitle("配置");
 
         Properties effective = store.effective();
-        Properties local = store.local();
 
         BorderPane root = new BorderPane();
         root.getStyleClass().add("config-root");
         root.setTop(buildHeader());
-        root.setCenter(buildForm(effective, local));
+        root.setCenter(buildForm(effective));
         root.setBottom(buildButtons());
 
         Scene scene = new Scene(root, 900, 680);
@@ -123,7 +122,7 @@ public final class ConfigDialog extends Stage {
         title.getStyleClass().add("config-title");
         Label path = new Label("保存到：" + store.localPath());
         path.getStyleClass().add("config-path");
-        Label hint = new Label("只保存与默认不同的项；* 表示已覆盖；相对路径按启动目录解析");
+        Label hint = new Label("保存时写入全部配置项；相对路径按启动目录解析");
         hint.setWrapText(true);
         hint.getStyleClass().add("config-hint");
         VBox header = new VBox(3, title, path, hint);
@@ -132,7 +131,7 @@ public final class ConfigDialog extends Stage {
         return header;
     }
 
-    private ScrollPane buildForm(Properties effective, Properties local) {
+    private ScrollPane buildForm(Properties effective) {
         VBox form = new VBox(14);
         form.getStyleClass().add("config-form");
         form.setPadding(new Insets(16, 20, 16, 20));
@@ -157,7 +156,7 @@ public final class ConfigDialog extends Stage {
 
             int row = 0;
             for (SettingField field : section.fields()) {
-                addRow(rows, row++, field, effective, local.containsKey(field.key()));
+                addRow(rows, row++, field, effective);
             }
             group.getChildren().addAll(title, rows);
             form.getChildren().add(group);
@@ -173,10 +172,9 @@ public final class ConfigDialog extends Stage {
     }
 
     /** 一行最多三列：0 标签、1 输入控件（吃掉多余宽度）、2「浏览…」；受管行 1-2 整块是上传框 */
-    private void addRow(GridPane group, int row, SettingField field, Properties effective,
-                        boolean overridden) {
+    private void addRow(GridPane group, int row, SettingField field, Properties effective) {
         String idKey = idKey(field.key());
-        Node rowLabel = label(field, overridden, idKey);
+        Node rowLabel = label(field, idKey);
         group.add(rowLabel, 0, row);
 
         String value = effective.getProperty(field.key(), "");
@@ -218,8 +216,8 @@ public final class ConfigDialog extends Stage {
         }
     }
 
-    private static Node label(SettingField field, boolean overridden, String idKey) {
-        Label name = new Label(field.label() + (overridden ? " *" : ""));
+    private static Node label(SettingField field, String idKey) {
+        Label name = new Label(field.label());
         name.getStyleClass().add("field-name");
         Label key = new Label(field.key());
         key.getStyleClass().add("field-key");
@@ -424,7 +422,7 @@ public final class ConfigDialog extends Stage {
     private boolean installUpload(SettingField field, ManagedSpec spec, File source) {
         Path target = Paths.get(spec.path());
         try {
-            // 相对路径 = 程序启动目录，和 config.properties 同一个基准；配置里存的也是这个相对路径。
+            // 受管路径的相对路径基准始终是程序启动目录（Config.path 也按启动目录解析）。
             // 分派在 install(spec, …)：目录型的项要按清单装一套，不能走单文件那条
             ManagedFiles.install(spec, source.toPath(), target);
         } catch (IOException e) {
@@ -556,7 +554,7 @@ public final class ConfigDialog extends Stage {
         return buttons;
     }
 
-    /** 把各控件填回内置模板的值：等于「清空覆盖」，不是把模板改掉 */
+    /** 把各控件填回内置默认值；保存后即按默认值写入全部配置项 */
     private void restoreDefaults() {
         for (SettingField field : store.schema().fields()) {
             setValue(field, base.getProperty(field.key(), ""));
@@ -612,7 +610,7 @@ public final class ConfigDialog extends Stage {
             showError("保存失败", "写入失败：" + e.getMessage());
             return;
         } catch (IllegalStateException e) {
-            // ConfigStore 读模板或读现有覆盖文件失败会抛这个
+            // ConfigStore 读现有覆盖文件（JSON 格式错误）失败会抛这个
             showError("保存失败", "配置无效：" + e.getMessage());
             return;
         }

@@ -1,5 +1,6 @@
 package com.zllcy;
 
+import com.zllcy.config.AppPaths;
 import com.zllcy.config.Config;
 import com.zllcy.config.ConfigStore;
 import com.zllcy.config.SettingsSchema;
@@ -7,7 +8,6 @@ import com.zllcy.tool.ToolRegistry;
 import com.zllcy.tool.ToolRouter;
 
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Objects;
 
 /**
@@ -17,8 +17,6 @@ import java.util.Objects;
  * @author zllcy
  */
 public final class AppContext {
-
-    private static final String LOCAL_CONFIG = "config.properties";
 
     private final ToolRegistry registry;
     private final ConfigStore store;
@@ -31,11 +29,11 @@ public final class AppContext {
         reload();
     }
 
-    /** 正式启动：ServiceLoader 发现工具，读写工作目录下的 config.properties */
+    /** 正式启动：ServiceLoader 发现工具，读写用户目录下的系统配置（~/.zllcy-cli-hub/config.json） */
     public static AppContext standard() {
         ToolRegistry registry = ToolRegistry.load();
         SettingsSchema schema = SettingsSchema.of(registry.settings());
-        ConfigStore store = new ConfigStore(Paths.get(LOCAL_CONFIG), schema);
+        ConfigStore store = new ConfigStore(AppPaths.configFile(), schema);
         return new AppContext(registry, store);
     }
 

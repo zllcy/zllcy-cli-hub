@@ -23,12 +23,14 @@ public final class SettingsSchema {
     public static final List<SettingSection> GLOBAL_SECTIONS = List.of(
             SettingSection.of("网络",
                     SettingField.text("proxy.url", "代理地址",
-                            "留空不使用代理，例：socks5://localhost:7897")),
+                                    "留空不使用代理，例：socks5://localhost:7897")
+                            .withDefault("socks5://localhost:7897")),
             SettingSection.of("通用",
                     SettingField.dir("download.dir", "下载目录",
                             "默认 ~/Downloads/zllcy-cli-hub"),
                     SettingField.text("output.template", "文件名模板",
-                            "变量：%(title)s 标题、%(id)s ID、%(ext)s 扩展名")));
+                                    "变量：%(title)s 标题、%(id)s ID、%(ext)s 扩展名")
+                            .withDefault("%(title)s [%(id)s].%(ext)s")));
 
     private final List<SettingSection> sections;
     private final List<SettingField> fields;

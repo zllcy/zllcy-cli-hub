@@ -56,8 +56,8 @@
 
 配置分两层：
 
-1. 内置默认值：`src/main/resources/config.properties`
-2. 用户覆盖：程序启动目录下的 `config.properties`（界面里的「配置」保存后写到这里，只写与默认值不同的项；删掉某项即回到默认值）
+1. 内置默认值：在代码里由各 `SettingField.withDefault(...)` 声明（资源目录不放配置模板）
+2. 用户配置：用户目录下的 `.zllcy-cli-hub/config.json`（Windows 为 `%USERPROFILE%\.zllcy-cli-hub\config.json`）。点击「配置」里的保存会把全部配置项写入这里；删掉整个文件即回到内置默认值。配置以 JSON 保存，存放在用户目录，升级或替换软件目录不会丢失。
 
 所有配置项的界面表单都由工具声明的 schema 自动生成，不需要改界面代码。当前主要配置项：
 
@@ -68,6 +68,8 @@
 | `output.template` | 输出文件名模板，支持 `%(title)s`、`%(id)s`、`%(ext)s` 等变量 |
 | `tdl.charset` / `ytdlp.charset` | 工具输出编码，中文乱码时可调整为 `GBK` |
 | `ytdlp.cookies.youtube` / `ytdlp.cookies.bilibili` | 站点 cookies 文件，界面为上传框，拖入文件后复制到 `cookies/` 下 |
+
+补充说明：代理留空时不会给工具加 `--proxy`（`yt-dlp` 仍会读取 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量）；cookies 文件不存在时会自动跳过并在日志里提示，不算错误；配置 JSON 的值统一按字符串处理。
 
 `tdl / yt-dlp / deno / ffmpeg` 固定放在程序启动目录各自的 `bin/<工具名>/` 目录下（如 `bin/tdl/tdl.exe`、`bin/ffmpeg/ffmpeg.exe`），由右上角「更新工具」自动下载/解压维护，不作为配置项展示，也不需要手动修改路径。需要手动上传的文件（目前是 cookies）是受管项：界面里是上传框，拖入或选择文件后会复制到受管路径，避免文件放在别处换机器后失效。
 
@@ -86,12 +88,11 @@ src/main/java/com/zllcy/
 ├── tool/        工具扩展层：Tool / ToolProvider / ToolRegistry / ToolRouter
 │   └── download/ 内置的 tdl、yt-dlp 实现及各自的配置声明
 ├── task/        通用任务队列（单线程串行）：排队、运行、取消、重试
-├── config/      配置模型与读写：schema、双层配置、受管文件上传（cookies 等）
+├── config/      配置模型与读写：schema、双层配置（用户目录 .zllcy-cli-hub）、受管文件上传（cookies 等）
 ├── update/      工具自检更新：查询最新版本、下载、解压到固定工具路径
 ├── process/     子进程执行：流式输出、进度解析、杀进程树
 └── AppContext.java  启动时装配上述对象，并在配置保存后重建路由
 src/main/resources/
-├── config.properties  内置默认配置
 ├── app.css            界面样式
 ├── icon.png           窗口图标
 └── META-INF/services/com.zllcy.tool.ToolProvider  工具插件注册表
@@ -252,7 +253,8 @@ public final class DemoToolProvider implements ToolProvider {
                     // 可执行文件路径：普通文件输入框，默认指向 bin/demo/demo.exe，由「更新工具」自动维护
                     SettingField.file("demo.path", "demo.exe",
                             "示例工具可执行文件，默认 bin/demo/demo.exe"),
-                    SettingField.charset("demo.charset", "输出编码", "一般保持 UTF-8")));
+                    SettingField.charset("demo.charset", "输出编码", "一般保持 UTF-8")
+                            .withDefault("UTF-8")));
 
     @Override
     public List<SettingSection> settings() {
@@ -273,6 +275,7 @@ public final class DemoToolProvider implements ToolProvider {
 - `SettingField.charset(key, label, hint)`：可编辑字符集下拉框，保存时会校验并在非法时警告
 - `SettingField.managedFile(key, label, hint, targetPath, what)`：受管单文件上传框（适合 cookies 这类需要拖拽复制上传的文件）
 - `SettingField.managedDir(key, label, hint, targetPath, what, "a.exe", "b.exe")`：受管目录上传框，需凑齐清单里的文件
+- `.withDefault(value)`：声明该项的内置默认值（可链式调用；不声明时默认空串）
 
 ### 3. 注册插件
 
@@ -286,9 +289,9 @@ com.zllcy.tool.demo.DemoToolProvider
 
 启动时 `ToolRegistry.load()` 用 `ServiceLoader` 自动发现所有 provider。工具 id 重复或没有任何工具时会明确报错。
 
-### 4. 加默认值
+### 4. 声明默认值
 
-在 `src/main/resources/config.properties` 里补上新增配置键的默认值（界面表单里的分组和顺序来自 provider，默认值来自这里）。
+在 provider 返回的 `SettingField` 上用 `.withDefault("...")` 声明该项的默认值（和配置项定义写在一起，不需要额外维护默认配置模板）；不声明时默认为空串，下载目录这类空值会在运行时按用户目录补全。
 
 ### 5. 接入自动更新（可选）
 

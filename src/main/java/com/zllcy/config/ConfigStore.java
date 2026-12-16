@@ -1,10 +1,11 @@
 package com.zllcy.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -13,41 +14,48 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 
 /**
  * 配置的读写（{@link Config} 是纯值对象，碰文件的事都在这里）。
  * <p>
- * 两层，后者覆盖前者：classpath 里打进 jar 的模板，叠一份工作目录下的同名文件；
- * 「配置」对话框改的是第二层。认识的键来自 {@link SettingsSchema}。
+ * 两层，后者覆盖前者：{@link SettingsSchema} 里通过 {@link SettingField#defaultValue()} 声明的内置默认值，
+ * 叠一份用户目录下的系统配置文件（{@code ~/.zllcy-cli-hub/config.json}，可用 {@code -Dzllcy.home} 改根目录）；
+ * 「配置」对话框改的是第二层，升级或替换程序目录不会丢。默认值定义在代码里，资源目录不放配置模板。
+ * <p>
+ * 文件统一为 JSON 对象：键就是配置项 key，值全部按字符串读写。
  *
  * @author zllcy
  */
 public final class ConfigStore {
 
-    private static final String RESOURCE_PATH = "/config.properties";
-    private static final String LOCAL_FILE = "config.properties";
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(SerializationFeature.INDENT_OUTPUT);
+    private static final TypeReference<LinkedHashMap<String, String>> STRING_MAP =
+            new TypeReference<>() {
+            };
 
     /** 保存结果，调用方据此决定跟用户说什么 */
     public enum Outcome {
-        /** 与现有内容完全相同，一个字节都没写 */
+        /** 与现有文件内容完全相同，一个字节都没写 */
         UNCHANGED,
         /** 已写入 */
-        WRITTEN,
-        /** 所有项都等于内置默认，覆盖文件已删除 */
-        REMOVED
+        WRITTEN
     }
 
     private final Path localFile;
     private final SettingsSchema schema;
 
     /**
-     * 指定覆盖文件位置与配置项定义；自检用它指向临时目录，不碰真正的 ./config.properties。
+     * 指定覆盖文件位置与配置项定义；自检用它指向临时目录，不碰用户目录下真正的系统配置。
      */
     public ConfigStore(Path localFile, SettingsSchema schema) {
         this.localFile = localFile.toAbsolutePath().normalize();
-        this.schema = java.util.Objects.requireNonNull(schema, "schema");
+        this.schema = Objects.requireNonNull(schema, "schema");
     }
 
     /** 覆盖文件的绝对路径；对话框会显示它，让用户知道改的东西写到哪去了 */
@@ -59,23 +67,11 @@ public final class ConfigStore {
         return schema;
     }
 
-    /** classpath 模板里的原始值；下载目录为空时会按当前用户目录补上具体默认路径，界面直接显示它 */
+    /** schema 声明的内置默认值；下载目录为空时会按当前用户目录补上具体默认路径，界面直接显示它 */
     public Properties base() {
         Properties props = new Properties();
-        // getResourceAsStream 而不是 Files：这份在 jar 里。包一层 Reader：
-        // Properties.load(InputStream) 按 ISO-8859-1 解码，中文注释会乱码
-        try (InputStream in = ConfigStore.class.getResourceAsStream(RESOURCE_PATH)) {
-            if (in == null) {
-                // 返回空对象的话界面全空、路径全是 null，会一路无声地坏下去，宁可当场说清楚
-                throw new IllegalStateException("classpath 里找不到 " + RESOURCE_PATH
-                        + "（内置默认配置）。确认输出目录下有这个文件——"
-                        + "IDEA 里 Build → Rebuild Project，命令行构建要额外拷一次资源");
-            }
-            try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-                props.load(reader);
-            }
-        } catch (IOException e) {
-            throw new IllegalStateException("读取内置 config.properties 失败: " + e.getMessage(), e);
+        for (SettingField field : schema.fields()) {
+            props.setProperty(field.key(), field.defaultValue());
         }
         if (props.getProperty("download.dir", "").trim().isEmpty()) {
             props.setProperty("download.dir", defaultDownloadDir());
@@ -97,23 +93,40 @@ public final class ConfigStore {
             return props;
         }
         try {
-            props.load(new StringReader(stripBom(Files.readString(localFile, StandardCharsets.UTF_8))));
-        } catch (IOException | IllegalArgumentException e) {
-            // IllegalArgumentException 是 Properties 对畸形 Unicode 转义（反斜杠加 u 那种）抛的；
-            // 不接住的话它会从 main 抛出堆栈，而调用方只 catch IllegalStateException
+            String text = stripBom(Files.readString(localFile, StandardCharsets.UTF_8));
+            props.putAll(parseMap(text, localFile.toString()));
+        } catch (IOException e) {
             throw new IllegalStateException("读取 " + localFile + " 失败: " + e.getMessage(), e);
         }
         return props;
     }
 
-    /** 去掉 UTF-8 BOM。记事本存 UTF-8 会带上它，Properties 会把它并进第一个键名，那个键就永远匹配不上 */
+    /** 读取 JSON 配置对象；空文件视为没有配置项，格式不对时抛带路径的 IllegalStateException */
+    private static Map<String, String> parseMap(String text, String source) {
+        if (text.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, String> parsed = JSON.readValue(text, STRING_MAP);
+            Map<String, String> result = new LinkedHashMap<>();
+            if (parsed != null) {
+                parsed.forEach((key, value) -> result.put(key, value == null ? "" : value));
+            }
+            return result;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("读取 " + source + " 失败: JSON 格式不正确（"
+                    + e.getOriginalMessage() + "）", e);
+        }
+    }
+
+    /** 去掉 UTF-8 BOM。记事本存 UTF-8 会带上它，部分 JSON 解析器会把它当成非法字符 */
     private static String stripBom(String text) {
         // 用码点而不是 Unicode 转义：转义在词法分析之前就被处理掉，注释里也躲不过
         return !text.isEmpty() && text.charAt(0) == (char) 0xFEFF
                 ? text.substring(1) : text;
     }
 
-    /** 真正生效的值：本地覆盖文件盖在模板上面 */
+    /** 真正生效的值：本地覆盖文件盖在内置默认值上面 */
     public Properties effective() {
         Properties merged = new Properties();
         merged.putAll(base());
@@ -122,38 +135,28 @@ public final class ConfigStore {
     }
 
     /**
-     * 保存：只写与内置默认不同的项；内容没变就一个字节都不动，不洗掉用户手写的注释。
-     * 全都等于默认时删掉整个文件——否则第一次点保存就会留下一个覆盖文件，从此模板怎么改都不生效。
+     * 保存：每次点击保存都写入完整配置——schema 声明的全部配置项都落盘，
+     * 不认识的键原样保留；文件内容没变就一个字节都不动。
      *
-     * @param edited 完整的一份配置，不是「只包含改动项」的增量；空串表示这一项不覆盖
+     * @param edited 完整的一份配置，空串表示这一项的值就是空串
      */
     public Outcome save(Properties edited) throws IOException {
         Properties local = local();
         Properties next = normalize(edited, local);
-
-        // 必须拿 effective()：残缺的配置会被读成「模板里凡是值非空的项都被改成了空」，见 normalize
-        Properties current = normalize(effective(), local);
-        if (next.equals(current)) {
+        if (next.equals(local)) {
             return Outcome.UNCHANGED;
-        }
-        if (next.isEmpty()) {
-            // 既没有覆盖项也没有外来键，删掉不丢信息
-            Files.deleteIfExists(localFile);
-            return Outcome.REMOVED;
         }
         writeAtomically(render(next));
         return Outcome.WRITTEN;
     }
 
     /**
-     * 规整成「应该写进覆盖文件的样子」：认得的键只留与模板不同的，不认得的原样保留。
+     * 规整成「应该写进文件的样子」：认得的键全部写入，不认识的键原样保留。
      *
-     * @param values    要写的值，<b>必须完整</b>（键表里的项一个不少）；缺项会被当成空值，
-     *                  「模板里本来是 UTF-8、这里没写」就成了「被改成了空」
+     * @param values    要写的值，<b>必须完整</b>（键表里的项一个不少）；缺项会被当成空值
      * @param carryOver 外来键从哪里搬，<b>必须是现有的本地文件</b>，不能是 {@code values}
      */
     private Properties normalize(Properties values, Properties carryOver) {
-        Properties base = base();
         Properties result = new Properties();
         List<String> known = schema.keys();
 
@@ -164,16 +167,18 @@ public final class ConfigStore {
         }
 
         for (String key : known) {
-            String value = text(values, key);
-            if (!value.equals(text(base, key))) {
-                result.setProperty(key, value);
-            }
+            result.setProperty(key, text(values, key));
         }
         return result;
     }
 
     /** 先写临时文件再改名：写到一半崩了，不会留下一个下次启动要读的残缺文件 */
     private void writeAtomically(String text) throws IOException {
+        // 首次保存时用户目录下的 .zllcy-cli-hub 可能还不存在
+        Path parent = localFile.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Path temp = localFile.resolveSibling(localFile.getFileName() + ".tmp");
         try {
             Files.writeString(temp, text, StandardCharsets.UTF_8);
@@ -189,30 +194,21 @@ public final class ConfigStore {
         }
     }
 
-    /** 手写文本而不是 Properties.store()：后者会插一行时间戳、丢掉全部注释，文件以后就不好手改了 */
-    private String render(Properties values) {
-        StringBuilder text = new StringBuilder();
-        text.append("# zllcy-cli-hub 本地覆盖配置\n")
-                .append("#\n")
-                .append("# 由界面里的「配置」对话框生成，只记录与内置默认不同的项。\n")
-                .append("# 删掉这个文件就完全跟随内置默认（src/main/resources/config.properties）。\n")
-                .append("# 路径仍建议用正斜杠 /，理由见内置默认文件开头的说明。\n");
-
-        List<String> known = schema.keys();
+    /**
+     * 输出 JSON：先按 schema 的分组顺序写全部配置项，再按字典序写外来键；
+     * JSON 负责转义反斜杠、引号和控制字符，Windows 路径原样存进去也读得回来。
+     */
+    private String render(Properties values) throws IOException {
+        Map<String, String> ordered = new LinkedHashMap<>();
         for (SettingSection section : schema.sections()) {
-            List<String> present = new ArrayList<>();
             for (SettingField field : section.fields()) {
                 if (values.containsKey(field.key())) {
-                    present.add(field.key());
+                    ordered.put(field.key(), values.getProperty(field.key(), ""));
                 }
             }
-            if (present.isEmpty()) {
-                continue;
-            }
-            text.append('\n').append("# ---------- ").append(section.title()).append(" ----------\n");
-            appendEntries(text, values, present, false);
         }
 
+        List<String> known = schema.keys();
         List<String> others = new ArrayList<>();
         for (String name : values.stringPropertyNames()) {
             if (!known.contains(name)) {
@@ -221,96 +217,11 @@ public final class ConfigStore {
         }
         if (!others.isEmpty()) {
             Collections.sort(others);
-            text.append("\n# ---------- 其它（本工具不认识的键，原样保留） ----------\n");
-            appendEntries(text, values, others, true);
-        }
-        return text.toString();
-    }
-
-    private static void appendEntries(StringBuilder text, Properties values, List<String> keys,
-                                      boolean foreignKeys) {
-        for (String key : keys) {
-            text.append(foreignKeys ? escapeKey(key) : key)
-                    .append('=')
-                    .append(escape(values.getProperty(key)))
-                    .append('\n');
-        }
-    }
-
-    /**
-     * 值转义。读取端把反斜杠当转义符，不翻倍的话 {@code C:\Software\yt-dlp} 读回来会变成
-     * {@code C:Softwareyt-dlp}（模板里那句「必须用正斜杠」是给手写文件的人看的提醒，不是这里的缺陷）
-     */
-    private static String escape(String value) {
-        StringBuilder out = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '\\':
-                    out.append("\\\\");
-                    break;
-                case '\n':
-                    out.append("\\n");
-                    break;
-                case '\r':
-                    out.append("\\r");
-                    break;
-                case '\t':
-                    out.append("\\t");
-                    break;
-                case '\f':
-                    out.append("\\f");
-                    break;
-                default:
-                    out.append(c);
+            for (String name : others) {
+                ordered.put(name, values.getProperty(name, ""));
             }
         }
-        return out.toString();
-    }
-
-    /**
-     * 键的转义，规则比值的严，只处理外来键（受管键都是写死的标识符）。
-     * 键名里的空格、{@code =}、{@code :} 和开头的 {@code #} 不转义，这一行会被解析成别的东西。
-     */
-    private static String escapeKey(String key) {
-        StringBuilder out = new StringBuilder(key.length());
-        for (int i = 0; i < key.length(); i++) {
-            char c = key.charAt(i);
-            boolean first = i == 0;
-            switch (c) {
-                case '\\':
-                    out.append("\\\\");
-                    break;
-                case '\n':
-                    out.append("\\n");
-                    break;
-                case '\r':
-                    out.append("\\r");
-                    break;
-                case '\t':
-                    out.append("\\t");
-                    break;
-                case '\f':
-                    out.append("\\f");
-                    break;
-                case '=':
-                case ':':
-                    out.append('\\').append(c);
-                    break;
-                case ' ':
-                case '#':
-                case '!':
-                    // 只有开头才有特殊含义：空格是键的分隔符，# 和 ! 会让整行变成注释
-                    if (first) {
-                        out.append('\\');
-                    }
-                    out.append(c);
-                    break;
-                default:
-                    out.append(c);
-            }
-        }
-        return out.toString();
+        return JSON.writeValueAsString(ordered) + "\n";
     }
 
     /** 与 Config 读取时的 trim 对齐：存进去什么样读出来什么样 */

@@ -57,7 +57,7 @@ public final class ToolCheck {
 
         Path dir = Files.createTempDirectory("zllcy-cli-hub-toolcheck");
         try {
-            ConfigStore store = new ConfigStore(dir.resolve("config.properties"),
+            ConfigStore store = new ConfigStore(dir.resolve("config.json"),
                     SettingsSchema.of(registry.settings()));
             Config config = Config.load(store);
             ToolRouter router = registry.createRouter(config);
@@ -227,7 +227,7 @@ public final class ToolCheck {
 
         Path dir = Files.createTempDirectory("zllcy-cli-hub-toolcheck-custom");
         try {
-            ConfigStore store = new ConfigStore(dir.resolve("config.properties"), schema);
+            ConfigStore store = new ConfigStore(dir.resolve("config.json"), schema);
             Properties edited = store.effective();
             edited.setProperty("demo.path", "C:/tools/demo.exe");
             edited.setProperty("demo.charset", "GBK");

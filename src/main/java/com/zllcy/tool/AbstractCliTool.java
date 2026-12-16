@@ -48,7 +48,7 @@ public abstract class AbstractCliTool implements Tool {
             String key = executableKey();
             return CommandResult.notLaunched(key == null || key.isBlank()
                     ? "没有可执行文件路径可用"
-                    : "没有配置可执行文件路径，请填写 config.properties 里的 " + key);
+                    : "没有配置可执行文件路径，请填写 config.json 里的 " + key);
         }
 
         // listener 只包一次：子进程输出和拼参数时的提醒都走它，包两个的话两条路的顺序无法保证

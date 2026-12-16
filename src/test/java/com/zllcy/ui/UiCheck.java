@@ -228,7 +228,7 @@ public final class UiCheck {
                     return List.of(new StubTool(config.textOr("test.mode", "默认")));
                 }
             };
-            AppContext context = AppContext.create(ToolRegistry.of(provider), dir.resolve("config.properties"));
+            AppContext context = AppContext.create(ToolRegistry.of(provider), dir.resolve("config.json"));
             is("初始配置生效", context.router().tools().get(0).name(), "默认");
             ToolRouter oldRouter = context.router();
 
@@ -265,7 +265,7 @@ public final class UiCheck {
     private static void checkConfigDialog() throws Exception {
         System.out.println("[配置对话框]");
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-config");
-        ConfigStore store = new ConfigStore(dir.resolve("config.properties"), realSchema());
+        ConfigStore store = new ConfigStore(dir.resolve("config.json"), realSchema());
         Properties edited = store.base();
         edited.setProperty("proxy.url", PROXY_PROBE);
         edited.setProperty("output.template", TEMPLATE_PROBE);
@@ -375,7 +375,7 @@ public final class UiCheck {
     private static void checkDropTargets() throws Exception {
         System.out.println("[拖拽接收文件]");
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-drop");
-        ConfigStore store = new ConfigStore(dir.resolve("config.properties"), realSchema());
+        ConfigStore store = new ConfigStore(dir.resolve("config.json"), realSchema());
         AtomicReference<ConfigDialog> holder = new AtomicReference<>();
         Throwable error = onFx(() -> holder.set(new ConfigDialog(null, store)));
         ok("构造不抛异常" + describe(error), error == null);
@@ -488,7 +488,7 @@ public final class UiCheck {
                                     targetFile, "测试文件"),
                             SettingField.managedDir("test.ffmpeg", "测试目录", "说明",
                                     targetDir, "测试文件夹", "a.exe", "b.exe"))));
-            ConfigStore store = new ConfigStore(dir.resolve("custom.properties"), schema);
+            ConfigStore store = new ConfigStore(dir.resolve("custom.json"), schema);
             AtomicReference<ConfigDialog> holder = new AtomicReference<>();
             Throwable error = onFx(() -> holder.set(new ConfigDialog(null, store)));
             ok("自定义 schema 构造对话框不抛异常" + describe(error), error == null);
@@ -542,12 +542,12 @@ public final class UiCheck {
         System.out.println("[配置警告进日志区]");
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-warn");
         try {
-            ConfigStore store = new ConfigStore(dir.resolve("config.properties"), realSchema());
+            ConfigStore store = new ConfigStore(dir.resolve("config.json"), realSchema());
             Properties edited = store.base();
             edited.setProperty("ytdlp.charset", "NOT-A-CHARSET");
             store.save(edited);
 
-            AppContext context = AppContext.create(ToolRegistry.load(), dir.resolve("config.properties"));
+            AppContext context = AppContext.create(ToolRegistry.load(), dir.resolve("config.json"));
             ok("前提：Config 确实攒下了警告" + context.config().warnings(),
                     !context.config().warnings().isEmpty());
 
@@ -603,7 +603,7 @@ public final class UiCheck {
                     return List.of(tool);
                 }
             };
-            AppContext context = AppContext.create(ToolRegistry.of(provider), dir.resolve("config.properties"));
+            AppContext context = AppContext.create(ToolRegistry.of(provider), dir.resolve("config.json"));
 
             Throwable buildError = onFx(() -> holder.set(new MainWindow(new Stage(), context)));
             ok("构造不抛异常" + describe(buildError), buildError == null);
@@ -673,7 +673,7 @@ public final class UiCheck {
         System.out.println("[主窗口装配]");
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-window");
         try {
-            AppContext context = AppContext.create(ToolRegistry.load(), dir.resolve("config.properties"));
+            AppContext context = AppContext.create(ToolRegistry.load(), dir.resolve("config.json"));
             AtomicReference<Stage> stageHolder = new AtomicReference<>();
             AtomicReference<MainWindow> holder = new AtomicReference<>();
             Throwable error = onFx(() -> {

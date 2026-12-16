@@ -22,7 +22,8 @@ public final class TdlToolProvider implements ToolProvider {
     private static final List<SettingSection> SETTINGS = List.of(
             SettingSection.of("tdl",
                     SettingField.charset("tdl.charset", "tdl 输出编码",
-                            "一般保持 UTF-8")));
+                                    "一般保持 UTF-8")
+                            .withDefault("UTF-8")));
 
     @Override
     public List<SettingSection> settings() {

@@ -25,14 +25,17 @@ public final class YtdlpToolProvider implements ToolProvider {
     private static final List<SettingSection> SETTINGS = List.of(
             SettingSection.of("yt-dlp",
                     SettingField.charset("ytdlp.charset", "yt-dlp 输出编码",
-                            "中文乱码时改成 GBK")),
+                                    "中文乱码时改成 GBK")
+                            .withDefault("UTF-8")),
             SettingSection.of("yt-dlp Cookies",
                     SettingField.managedFile("ytdlp.cookies.youtube", "YouTube cookies",
-                            "留空不使用 cookies",
-                            "cookies/cookies-youtube.txt", "cookies.txt"),
+                                    "留空不使用 cookies",
+                                    "cookies/cookies-youtube.txt", "cookies.txt")
+                            .withDefault("cookies/cookies-youtube.txt"),
                     SettingField.managedFile("ytdlp.cookies.bilibili", "B 站 cookies",
-                            "留空不使用 cookies",
-                            "cookies/cookies-bilibili.txt", "cookies.txt")));
+                                    "留空不使用 cookies",
+                                    "cookies/cookies-bilibili.txt", "cookies.txt")
+                            .withDefault("cookies/cookies-bilibili.txt")));
 
     @Override
     public List<SettingSection> settings() {

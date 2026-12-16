@@ -7,14 +7,16 @@ import java.util.Objects;
  * 配置对话框会按分组自动生成表单；{@link #managed()} 非空时这一行显示为上传框，
  * 而不是普通输入框。
  *
- * @param key     真正的配置键（与 config.properties 里的键一致）
- * @param label   界面标签
- * @param hint    标签下方的说明
- * @param kind    控件类型
- * @param managed 受管文件规则；null 表示普通配置项
+ * @param key          真正的配置键（与 config.json 里的键一致）
+ * @param label        界面标签
+ * @param hint         标签下方的说明
+ * @param kind         控件类型
+ * @param managed      受管文件规则；null 表示普通配置项
+ * @param defaultValue 内置默认值；未调用 {@link #withDefault(String)} 时为空串
  * @author zllcy
  */
-public record SettingField(String key, String label, String hint, SettingKind kind, ManagedSpec managed) {
+public record SettingField(String key, String label, String hint, SettingKind kind, ManagedSpec managed,
+                           String defaultValue) {
 
     public SettingField {
         Objects.requireNonNull(key, "key");
@@ -24,6 +26,17 @@ public record SettingField(String key, String label, String hint, SettingKind ki
         if (managed != null && kind != SettingKind.FILE && kind != SettingKind.DIR) {
             throw new IllegalArgumentException("只有 FILE / DIR 类型的配置项可以设置 managed: " + key);
         }
+        defaultValue = defaultValue == null ? "" : defaultValue;
+    }
+
+    /** 不声明默认值时的简写：默认值为空串 */
+    public SettingField(String key, String label, String hint, SettingKind kind, ManagedSpec managed) {
+        this(key, label, hint, kind, managed, "");
+    }
+
+    /** 声明内置默认值；配置模板不存在于资源目录，默认值全部由 schema 提供 */
+    public SettingField withDefault(String value) {
+        return new SettingField(key, label, hint, kind, managed, value);
     }
 
     public boolean isManaged() {
