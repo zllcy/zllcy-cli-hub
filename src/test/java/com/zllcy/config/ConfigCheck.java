@@ -33,6 +33,8 @@ public final class ConfigCheck {
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("zllcy-cli-hub-check");
+        String previousHome = System.getProperty("zllcy.home");
+        System.setProperty("zllcy.home", root.resolve("home").toString());
         try {
             // 每个用例一个独立目录：共用一个文件的话，前一个用例写进去的值会被后一个读到
             checkSchemaDefaults(tempDir(root, "schema"));
@@ -56,6 +58,11 @@ public final class ConfigCheck {
             System.out.println("  FAIL  后续检查无法继续：" + e.getMessage());
             failed++;
         } finally {
+            if (previousHome == null) {
+                System.clearProperty("zllcy.home");
+            } else {
+                System.setProperty("zllcy.home", previousHome);
+            }
             deleteRecursively(root);
         }
 
@@ -83,6 +90,9 @@ public final class ConfigCheck {
                 "cookies/cookies-youtube.txt");
         is("B 站 cookies 默认路径", base.getProperty("ytdlp.cookies.bilibili"),
                 "cookies/cookies-bilibili.txt");
+        is("cookies 默认路径按用户目录解析",
+                Config.load(store).path("ytdlp.cookies.youtube"),
+                AppPaths.home().resolve("cookies").resolve("cookies-youtube.txt").normalize());
         is("默认下载目录直接填成当前用户的完整路径",
                 base.getProperty("download.dir"), ConfigStore.defaultDownloadDir());
         ok("默认下载目录是绝对路径，使用正斜杠",
@@ -595,6 +605,25 @@ public final class ConfigCheck {
             is("可用 zllcy.home 覆盖系统配置目录", AppPaths.home(), override);
             is("覆盖后配置文件落在该目录下", AppPaths.configFile(),
                     override.resolve("config.json"));
+            is("cookies 目录也在应用数据根目录下", AppPaths.cookiesDir(),
+                    override.resolve("cookies"));
+            is("受管 cookies 的相对路径按用户目录解析",
+                    AppPaths.resolveHome("cookies/cookies-youtube.txt"),
+                    override.resolve("cookies").resolve("cookies-youtube.txt"));
+
+            Properties cookieProps = new Properties();
+            cookieProps.setProperty("ytdlp.cookies.youtube", "cookies/cookies-youtube.txt");
+            Config cookieConfig = new Config(cookieProps, schema());
+            is("Config.path 对受管 cookies 按用户目录解析",
+                    cookieConfig.path("ytdlp.cookies.youtube"),
+                    override.resolve("cookies").resolve("cookies-youtube.txt"));
+
+            Path cookieFile = Files.createDirectories(override.resolve("cookies"))
+                    .resolve("cookies-youtube.txt");
+            Files.writeString(cookieFile, "cookie", StandardCharsets.UTF_8);
+            ManagedSpec cookieSpec = schema().field("ytdlp.cookies.youtube").managed();
+            ok("用户目录下存在 cookies 文件时判定为就绪",
+                    ManagedFiles.present(cookieSpec, "cookies/cookies-youtube.txt"));
 
             ConfigStore nested = new ConfigStore(override.resolve("nested").resolve("config.json"), schema());
             Properties edited = nested.effective();

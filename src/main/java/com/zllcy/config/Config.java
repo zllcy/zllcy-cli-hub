@@ -25,6 +25,7 @@ public final class Config {
     private static final Charset DEFAULT_OUTPUT_CHARSET = StandardCharsets.UTF_8;
 
     private final Properties props;
+    private final SettingsSchema schema;
     private final Map<String, Charset> charsets;
     private final List<String> warnings;
 
@@ -39,6 +40,7 @@ public final class Config {
         Properties copy = new Properties();
         copy.putAll(props);
         this.props = copy;
+        this.schema = schema;
 
         List<String> warnings = new ArrayList<>();
         Map<String, Charset> resolved = new HashMap<>();
@@ -87,11 +89,18 @@ public final class Config {
         return value == null || value.isEmpty() ? fallback : value;
     }
 
-    /** 路径值：空或未配置返回 null（表示关闭这一项）；相对路径按启动目录解析成绝对路径 */
+    /**
+     * 路径值：空或未配置返回 null（表示关闭这一项）。普通配置项的相对路径按启动目录解析；
+     * 受管文件项（如 cookies）的相对路径按用户数据目录 {@code ~/.zllcy-cli-hub} 解析。
+     */
     public Path path(String key) {
         String value = text(key);
         if (value == null || value.isEmpty()) {
             return null;
+        }
+        SettingField field = schema.field(key);
+        if (field != null && field.isManaged()) {
+            return AppPaths.resolveHome(value);
         }
         return Paths.get(value).toAbsolutePath().normalize();
     }

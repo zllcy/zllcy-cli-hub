@@ -5,14 +5,13 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * 程序启动目录下的受管文件：可执行文件落在 {@code tools/}，cookies 落在 {@code cookies/}。
+ * 用户目录下的受管文件：cookies 落在 {@code ~/.zllcy-cli-hub/cookies/}，升级或替换程序目录不会丢失。
  * <p>
  * 落地规则由 {@link ManagedSpec} 描述（工具通过 {@link SettingField#managed()} 声明），
  * 这里只负责「装到哪、怎么装」。界面靠它决定上传框的显示和复制行为。
@@ -28,7 +27,7 @@ public final class ManagedFiles {
      * 值指向的东西现在在不在（目录型的要清单里的文件都齐，缺一个就等于没装好）。
      * <p>
      * 只影响显示：界面上空框 = 还没传东西。配置里那个值原样保留，手动把文件拷进
-     * tools/、cookies/ 之后照样能跑。
+     * 用户目录的 {@code .zllcy-cli-hub/cookies/} 之后照样能跑。
      */
     public static boolean present(ManagedSpec spec, String value) {
         if (spec == null || value == null || value.isEmpty()) {
@@ -36,7 +35,7 @@ public final class ManagedFiles {
         }
         Path path;
         try {
-            path = Paths.get(value);
+            path = AppPaths.resolveHome(value);
         } catch (InvalidPathException e) {
             // 路径本身非法，和「不在」对用户是同一件事
             return false;
@@ -56,7 +55,7 @@ public final class ManagedFiles {
     }
 
     /**
-     * 按受管项的类型装到 target 上（target 是相对程序启动目录的路径）。界面只走这一条。
+     * 按受管项的类型装到 target 上（target 为绝对路径）。界面只走这一条。
      * <p>
      * 分派必须显式写出来：目录型漏掉这一手会落到单文件那支，把一个文件原地写成名叫
      * {@code tools/ffmpeg} 的东西——不报错也没人查，直到 yt-dlp 合并时才炸。
@@ -81,12 +80,12 @@ public final class ManagedFiles {
         if (!Files.isRegularFile(source)) {
             throw new IOException("所选路径不是文件：" + source);
         }
-        // 源和目标是一份（在文件框里选了程序目录里那份），没什么可拷的
+        // 源和目标是一份（在文件框里选了已经装好的那份），没什么可拷的
         if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
             return;
         }
 
-        // tools/ 和 cookies/ 可能还没建过（清干净重跑，或从摊在根目录的老布局升上来）
+        // 用户目录下的 cookies/ 可能还没建过（第一次上传就是这样）
         Path dir = target.toAbsolutePath().normalize().getParent();
         if (dir != null) {
             Files.createDirectories(dir);

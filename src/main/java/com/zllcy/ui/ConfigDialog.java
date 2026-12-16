@@ -1,5 +1,6 @@
 package com.zllcy.ui;
 
+import com.zllcy.config.AppPaths;
 import com.zllcy.config.ConfigStore;
 import com.zllcy.config.ManagedFiles;
 import com.zllcy.config.ManagedSpec;
@@ -122,7 +123,7 @@ public final class ConfigDialog extends Stage {
         title.getStyleClass().add("config-title");
         Label path = new Label("保存到：" + store.localPath());
         path.getStyleClass().add("config-path");
-        Label hint = new Label("保存时写入全部配置项；相对路径按启动目录解析");
+        Label hint = new Label("保存时写入全部配置项；cookies 存放到用户目录");
         hint.setWrapText(true);
         hint.getStyleClass().add("config-hint");
         VBox header = new VBox(3, title, path, hint);
@@ -387,7 +388,7 @@ public final class ConfigDialog extends Stage {
         alert.initOwner(this);
         alert.setTitle("上传 " + field.label());
         alert.setHeaderText(null);
-        alert.setContentText(uploadAction(spec) + "，替换程序启动目录里现在这份？\n\n来源：" + source);
+        alert.setContentText(uploadAction(spec) + "，替换用户目录里现在这份？\n\n来源：" + source);
         ButtonType replace = new ButtonType("替换", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
         alert.getButtonTypes().setAll(replace, cancel);
@@ -412,7 +413,7 @@ public final class ConfigDialog extends Stage {
     }
 
     /**
-     * 把选中的文件复制到程序启动目录下的受管路径（如 cookies/），再把路径填进上传框；
+     * 把选中的文件复制到用户目录下的受管路径（如 ~/.zllcy-cli-hub/cookies/），再把路径填进上传框；
      * 点框选择和拖文件进来共用这一条。
      * <p>
      * 文件是当场替换的：点「保存」落盘的只是配置里那个路径，点「取消」也不会把文件换回来。
@@ -420,9 +421,9 @@ public final class ConfigDialog extends Stage {
      * @return 成没成（失败已经弹过错误框）
      */
     private boolean installUpload(SettingField field, ManagedSpec spec, File source) {
-        Path target = Paths.get(spec.path());
+        Path target = AppPaths.resolveHome(spec.path());
         try {
-            // 受管路径的相对路径基准始终是程序启动目录（Config.path 也按启动目录解析）。
+            // 受管路径与配置里的相对路径都以用户目录 ~/.zllcy-cli-hub 为基准（Config.path 同样按它解析）。
             // 分派在 install(spec, …)：目录型的项要按清单装一套，不能走单文件那条
             ManagedFiles.install(spec, source.toPath(), target);
         } catch (IOException e) {
@@ -680,7 +681,7 @@ public final class ConfigDialog extends Stage {
     }
 
     /**
-     * 受管行的上传框：点它或把文件拖进来，走的都是「复制到程序启动目录下的受管路径」
+     * 受管行的上传框：点它或把文件拖进来，走的都是「复制到用户目录下的受管路径」
      * （{@link #installUpload}）。
      * <p>
      * 值是值、显示是显示：<b>目标不在就显示成空的提示语</b>（哪怕配置里写着路径），保存仍写原值
@@ -722,7 +723,7 @@ public final class ConfigDialog extends Stage {
             reselect.getStyleClass().add("link-button");
             reselect.setOnAction(event -> upload(this.field));
 
-            // 清空只是把这一项关掉，程序目录里已复制过去的那份文件不动
+            // 清空只是把这一项关掉，用户目录里已复制过去的那份文件不动
             Button clear = new Button("清除");
             clear.setId("clear-" + idKey(field.key()));
             clear.getStyleClass().add("link-button");

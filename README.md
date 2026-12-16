@@ -41,7 +41,7 @@
 
 - **用户目录 JSON 配置**：配置保存在 `~/.zllcy-cli-hub/config.json`，升级或替换程序目录不会丢失；删除该文件即可恢复内置默认值。
 - **可视化配置页**：按网络、通用和各工具分组展示配置项，表单由配置 schema 自动生成，保存时写入完整配置。
-- **常用参数**：支持代理地址、下载目录、文件名模板、工具输出编码；cookies 支持拖拽或点击上传，自动复制到程序目录的 `cookies/` 下。
+- **常用参数**：支持代理地址、下载目录、文件名模板、工具输出编码；cookies 支持拖拽或点击上传，自动复制到用户目录 `.zllcy-cli-hub/cookies/` 下。
 - **配置校验与提示**：字符集、cookies 等问题在保存或启动时给出提示，非致命问题写入日志而不中断任务。
 
 ### 工具管理
@@ -75,7 +75,7 @@
 配置分两层：
 
 1. 内置默认值：在代码里由各 `SettingField.withDefault(...)` 声明（资源目录不放配置模板）
-2. 用户配置：用户目录下的 `.zllcy-cli-hub/config.json`（Windows 为 `%USERPROFILE%\.zllcy-cli-hub\config.json`）。点击「配置」里的保存会把全部配置项写入这里；删掉整个文件即回到内置默认值。配置以 JSON 保存，存放在用户目录，升级或替换软件目录不会丢失。
+2. 用户配置：用户目录下的 `.zllcy-cli-hub/config.json`（Windows 为 `%USERPROFILE%\.zllcy-cli-hub\config.json`）。点击「配置」里的保存会把全部配置项写入这里；删掉整个文件即回到内置默认值。配置以 JSON 保存，存放在用户目录，升级或替换软件目录不会丢失。上传的 cookies 同样保存在 `~/.zllcy-cli-hub/cookies/` 下。
 
 所有配置项的界面表单都由工具声明的 schema 自动生成，不需要改界面代码。当前主要配置项：
 
@@ -85,7 +85,7 @@
 | `download.dir` | 下载目录，默认填入当前用户的 `~/Downloads/zllcy-cli-hub`，留空也会回退到该目录 |
 | `output.template` | 输出文件名模板，支持 `%(title)s`、`%(id)s`、`%(ext)s` 等变量 |
 | `tdl.charset` / `ytdlp.charset` | 工具输出编码，中文乱码时可调整为 `GBK` |
-| `ytdlp.cookies.youtube` / `ytdlp.cookies.bilibili` | 站点 cookies 文件，界面为上传框，拖入文件后复制到 `cookies/` 下 |
+| `ytdlp.cookies.youtube` / `ytdlp.cookies.bilibili` | 站点 cookies 文件，界面为上传框，拖入文件后复制到 `~/.zllcy-cli-hub/cookies/` 下 |
 
 补充说明：代理留空时不会给工具加 `--proxy`（`yt-dlp` 仍会读取 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量）；cookies 文件不存在时会自动跳过并在日志里提示，不算错误；配置 JSON 的值统一按字符串处理。
 
@@ -145,7 +145,7 @@ powershell -ExecutionPolicy Bypass -File package\package-windows.ps1
 
 默认产物：
 
-- `dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe`：自带 Java 运行时的免安装版，仓库里的 `tools/` 和 `cookies/` 会复制到 exe 旁边，可整体复制到其他电脑运行；
+- `dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe`：自带 Java 运行时的免安装版，仓库里的 `tools/` 会复制到 exe 旁边，可整体复制到其他电脑运行；
 - `dist\ZLLCY-CLI-HUB-<版本>-windows-x64.zip`：上述目录的压缩包。
 
 生成 EXE 安装包（需要安装 [WiX Toolset v3](https://github.com/wixtoolset/wix3/releases)，并把它的 `bin` 目录加入 `PATH`）：
@@ -293,7 +293,7 @@ public final class DemoToolProvider implements ToolProvider {
 - `SettingField.text(key, label, hint)`：普通文本
 - `SettingField.file(key, label, hint)` / `SettingField.dir(key, label, hint)`：文件/目录输入框，带「浏览…」并支持拖入路径（不复制）
 - `SettingField.charset(key, label, hint)`：可编辑字符集下拉框，保存时会校验并在非法时警告
-- `SettingField.managedFile(key, label, hint, targetPath, what)`：受管单文件上传框（适合 cookies 这类需要拖拽复制上传的文件）
+- `SettingField.managedFile(key, label, hint, targetPath, what)`：受管单文件上传框，相对路径按用户目录 `.zllcy-cli-hub` 解析（适合 cookies 这类需要拖拽复制上传的文件）
 - `SettingField.managedDir(key, label, hint, targetPath, what, "a.exe", "b.exe")`：受管目录上传框，需凑齐清单里的文件
 - `.withDefault(value)`：声明该项的内置默认值（可链式调用；不声明时默认空串）
 

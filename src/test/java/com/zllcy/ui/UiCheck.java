@@ -85,6 +85,9 @@ public final class UiCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        Path isolatedHome = Files.createTempDirectory("zllcy-cli-hub-uicheck-home");
+        String previousHome = System.getProperty("zllcy.home");
+        System.setProperty("zllcy.home", isolatedHome.toString());
         try {
             startToolkit();
             checkTaskVisuals();
@@ -100,6 +103,12 @@ public final class UiCheck {
             checkMainWindowBuilds();
             checkLogView();
         } finally {
+            if (previousHome == null) {
+                System.clearProperty("zllcy.home");
+            } else {
+                System.setProperty("zllcy.home", previousHome);
+            }
+            deleteRecursively(isolatedHome);
             // 自检刻意关掉隐式退出（否则中途创建/关闭窗口会让工具包提前停掉），
             // 跑完必须显式收掉 FX 线程，不然 JVM 不会自己退出
             Platform.exit();
