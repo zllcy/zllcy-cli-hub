@@ -13,7 +13,7 @@ import com.zllcy.update.VersionParsers;
 import java.util.List;
 
 /**
- * 注册 tdl 工具及其配置项。可执行文件固定在程序启动目录的 bin/tdl/ 下，由「更新工具」维护。
+ * 注册 tdl 工具及其配置项。可执行文件固定在程序启动目录的 tools/tdl/ 下，由「更新工具」维护。
  *
  * @author zllcy
  */

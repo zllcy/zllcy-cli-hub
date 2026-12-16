@@ -360,7 +360,7 @@ public final class ConfigCheck {
         ManagedFiles.install(Paths.get(dir.toString(), "sub", "..", "cookies-youtube.txt"), target);
         is("源就是目标时原样不动", Files.readString(target, StandardCharsets.UTF_8), "second");
 
-        // 目标子目录还不存在（bin/、cookies/ 第一次上传就是这样）：得自己建，
+        // 目标子目录还不存在（tools/、cookies/ 第一次上传就是这样）：得自己建，
         // 不然真实布局下每次上传都是 NoSuchFileException
         Path nested = dir.resolve("bin").resolve("yt-dlp.exe");
         ManagedFiles.install(source, nested);
@@ -482,7 +482,7 @@ public final class ConfigCheck {
         ok("目标被同名文件占着时拒绝（" + taken + "）", taken != null);
         is("那个文件还是原样", Files.readString(occupied, StandardCharsets.UTF_8), "not a directory");
 
-        // 分派入口：单文件项拿到的还是单文件那条路——写的是目标文件本身，不会把 bin/xxx 当目录建
+        // 分派入口：单文件项拿到的还是单文件那条路——写的是目标文件本身，不会把 tools/xxx 当目录建
         Path single = dir.resolve("single").resolve("yt-dlp.exe");
         ManagedFiles.install(fileEntry, flat.resolve("ffplay.exe"), single);
         is("单文件项仍走单文件那条", Files.readString(single, StandardCharsets.UTF_8), "player");

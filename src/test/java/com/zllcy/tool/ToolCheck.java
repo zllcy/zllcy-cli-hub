@@ -194,12 +194,12 @@ public final class ToolCheck {
                         && missingResult.reason().contains("找不到可执行文件")
                         && missingResult.reason().contains("更新工具"));
 
-        Path bin = ToolPaths.resolve(ToolPaths.BIN_DIR);
-        ok("内置工具在启动目录 bin/ 下各自占一个独立目录",
-                ToolPaths.resolve(ToolPaths.TDL).equals(bin.resolve("tdl").resolve("tdl.exe"))
-                        && ToolPaths.resolve(ToolPaths.YTDLP).equals(bin.resolve("yt-dlp").resolve("yt-dlp.exe"))
-                        && ToolPaths.resolve(ToolPaths.DENO).equals(bin.resolve("deno").resolve("deno.exe"))
-                        && ToolPaths.resolve(ToolPaths.FFMPEG_DIR).equals(bin.resolve("ffmpeg")));
+        Path tools = ToolPaths.resolve(ToolPaths.TOOLS_DIR);
+        ok("内置工具在启动目录 tools/ 下各自占一个独立目录",
+                ToolPaths.resolve(ToolPaths.TDL).equals(tools.resolve("tdl").resolve("tdl.exe"))
+                        && ToolPaths.resolve(ToolPaths.YTDLP).equals(tools.resolve("yt-dlp").resolve("yt-dlp.exe"))
+                        && ToolPaths.resolve(ToolPaths.DENO).equals(tools.resolve("deno").resolve("deno.exe"))
+                        && ToolPaths.resolve(ToolPaths.FFMPEG_DIR).equals(tools.resolve("ffmpeg")));
     }
 
     /** 新工具只需要 provider + service 注册：这里验它的配置声明会自动进入 schema 和配置读写 */

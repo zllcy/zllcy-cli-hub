@@ -26,7 +26,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 工具自检更新的自检：全程用假网络和假版本探针，不访问外网、不碰真实 bin/。
+ * 工具自检更新的自检：全程用假网络和假版本探针，不访问外网、不碰真实 tools/。
  *
  * @author zllcy
  */
@@ -233,11 +233,11 @@ public final class UpdateCheck {
         System.out.println("[检查与更新全流程（假网络）]");
         Path root = Files.createTempDirectory("zllcy-cli-hub-update-e2e");
         try {
-            Path binDir = root.resolve("bin");
-            Path tdlDir = binDir.resolve("tdl");
-            Path ytdlpDir = binDir.resolve("yt-dlp");
-            Path denoDir = binDir.resolve("deno");
-            Path ffmpegDir = binDir.resolve("ffmpeg");
+            Path toolsDir = root.resolve("tools");
+            Path tdlDir = toolsDir.resolve("tdl");
+            Path ytdlpDir = toolsDir.resolve("yt-dlp");
+            Path denoDir = toolsDir.resolve("deno");
+            Path ffmpegDir = toolsDir.resolve("ffmpeg");
             Path tdlFile = tdlDir.resolve("tdl.exe");
             Path ytdlpFile = ytdlpDir.resolve("yt-dlp.exe");
             Path denoFile = denoDir.resolve("deno.exe");
@@ -315,19 +315,19 @@ public final class UpdateCheck {
             ok("日志里有下载进度与完成提示",
                     allLogs.contains("下载进度 100%") && allLogs.contains("下载完成")
                             && allLogs.contains("已更新到 0.20.4") && allLogs.contains("已更新到 9.1"));
-            ok("tdl zip 整包直接解压到自己的 bin/tdl 目录",
+            ok("tdl zip 整包直接解压到自己的 tools/tdl 目录",
                     Files.readString(tdlFile).equals("Version: 0.20.4\n")
                             && Files.readString(tdlDir.resolve("README.md")).equals("readme")
-                            && Files.notExists(binDir.resolve("tdl.exe"))
-                            && Files.notExists(binDir.resolve("README.md")));
-            ok("yt-dlp 单文件资产放进自己的 bin/yt-dlp 目录",
+                            && Files.notExists(toolsDir.resolve("tdl.exe"))
+                            && Files.notExists(toolsDir.resolve("README.md")));
+            ok("yt-dlp 单文件资产放进自己的 tools/yt-dlp 目录",
                     Files.readString(ytdlpFile).equals("2026.12.12")
-                            && Files.notExists(binDir.resolve("yt-dlp.exe")));
-            ok("deno zip 整包直接解压到自己的 bin/deno 目录",
+                            && Files.notExists(toolsDir.resolve("yt-dlp.exe")));
+            ok("deno zip 整包直接解压到自己的 tools/deno 目录",
                     Files.readString(denoFile).startsWith("deno 2.9.9")
                             && Files.readString(denoDir.resolve("LICENSE")).equals("mit")
-                            && Files.notExists(binDir.resolve("deno.exe"))
-                            && Files.notExists(binDir.resolve("LICENSE")));
+                            && Files.notExists(toolsDir.resolve("deno.exe"))
+                            && Files.notExists(toolsDir.resolve("LICENSE")));
             ok("ffmpeg 包内 bin 目录整体直接解压，目录外 LICENSE 不落地",
                     Files.readString(ffmpegDir.resolve("ffmpeg.exe")).contains("version 9.1")
                             && Files.readString(ffmpegDir.resolve("ffprobe.exe")).contains("version 9.1")
@@ -336,7 +336,7 @@ public final class UpdateCheck {
                             && Files.notExists(ffmpegDir.resolve("ffmpeg-9.1-essentials_build")));
             is("ffmpeg 目录为包内 bin 的全部文件", listNames(ffmpegDir),
                     List.of("ffmpeg.exe", "ffplay.exe", "ffprobe.exe"));
-            is("bin 下每个工具一个目录", listNames(binDir),
+            is("tools 下每个工具一个目录", listNames(toolsDir),
                     List.of("deno", "ffmpeg", "tdl", "yt-dlp"));
             is("tdl 目录包含整包解压出的文件", listNames(tdlDir),
                     List.of("README.md", "tdl.exe"));
@@ -366,11 +366,11 @@ public final class UpdateCheck {
         System.out.println("[单项失败隔离]");
         Path root = Files.createTempDirectory("zllcy-cli-hub-update-fail");
         try {
-            Path binDir = root.resolve("bin");
-            Path tdlFile = binDir.resolve("tdl").resolve("tdl.exe");
-            Path ytdlpFile = binDir.resolve("yt-dlp").resolve("yt-dlp.exe");
-            Path denoFile = binDir.resolve("deno").resolve("deno.exe");
-            Path ffmpegDir = binDir.resolve("ffmpeg");
+            Path toolsDir = root.resolve("tools");
+            Path tdlFile = toolsDir.resolve("tdl").resolve("tdl.exe");
+            Path ytdlpFile = toolsDir.resolve("yt-dlp").resolve("yt-dlp.exe");
+            Path denoFile = toolsDir.resolve("deno").resolve("deno.exe");
+            Path ffmpegDir = toolsDir.resolve("ffmpeg");
             Config config = config(new LinkedHashMap<>());
 
             FakeTransport transport = new FakeTransport();

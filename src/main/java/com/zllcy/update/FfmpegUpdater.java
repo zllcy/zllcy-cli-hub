@@ -13,7 +13,7 @@ import java.util.function.Consumer;
  * ffmpeg 更新：从 gyan.dev 的 release 构建更新安装目录里的 ffmpeg 相关文件。
  * <p>
  * 不引入 7z 解压依赖，选 essentials 的 zip 包；把包内 {@code bin/} 目录整体解压到
- * 目标目录（默认 {@code bin/ffmpeg}）。
+ * 目标目录（默认 {@code tools/ffmpeg}）。
  *
  * @author zllcy
  */

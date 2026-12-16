@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * 程序启动目录下的受管文件：可执行文件落在 {@code bin/}，cookies 落在 {@code cookies/}。
+ * 程序启动目录下的受管文件：可执行文件落在 {@code tools/}，cookies 落在 {@code cookies/}。
  * <p>
  * 落地规则由 {@link ManagedSpec} 描述（工具通过 {@link SettingField#managed()} 声明），
  * 这里只负责「装到哪、怎么装」。界面靠它决定上传框的显示和复制行为。
@@ -28,7 +28,7 @@ public final class ManagedFiles {
      * 值指向的东西现在在不在（目录型的要清单里的文件都齐，缺一个就等于没装好）。
      * <p>
      * 只影响显示：界面上空框 = 还没传东西。配置里那个值原样保留，手动把文件拷进
-     * bin/、cookies/ 之后照样能跑。
+     * tools/、cookies/ 之后照样能跑。
      */
     public static boolean present(ManagedSpec spec, String value) {
         if (spec == null || value == null || value.isEmpty()) {
@@ -59,7 +59,7 @@ public final class ManagedFiles {
      * 按受管项的类型装到 target 上（target 是相对程序启动目录的路径）。界面只走这一条。
      * <p>
      * 分派必须显式写出来：目录型漏掉这一手会落到单文件那支，把一个文件原地写成名叫
-     * {@code bin/ffmpeg} 的东西——不报错也没人查，直到 yt-dlp 合并时才炸。
+     * {@code tools/ffmpeg} 的东西——不报错也没人查，直到 yt-dlp 合并时才炸。
      */
     public static void install(ManagedSpec spec, Path source, Path target) throws IOException {
         if (spec.directory()) {
@@ -86,7 +86,7 @@ public final class ManagedFiles {
             return;
         }
 
-        // bin/ 和 cookies/ 可能还没建过（清干净重跑，或从摊在根目录的老布局升上来）
+        // tools/ 和 cookies/ 可能还没建过（清干净重跑，或从摊在根目录的老布局升上来）
         Path dir = target.toAbsolutePath().normalize().getParent();
         if (dir != null) {
             Files.createDirectories(dir);

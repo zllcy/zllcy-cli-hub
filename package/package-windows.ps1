@@ -378,12 +378,12 @@ if (-not (Test-Path -LiteralPath $exePath)) {
 }
 
 # 外部工具和 cookies 目录必须和 exe 同一层：程序按启动目录解析相对路径
-if (Test-Path -LiteralPath (Join-Path $root 'bin')) {
-    Write-Step '复制外部工具 bin/'
-    Copy-Item -LiteralPath (Join-Path $root 'bin') -Destination (Join-Path $imageDir 'bin') -Recurse
+if (Test-Path -LiteralPath (Join-Path $root 'tools')) {
+    Write-Step '复制外部工具 tools/'
+    Copy-Item -LiteralPath (Join-Path $root 'tools') -Destination (Join-Path $imageDir 'tools') -Recurse
 }
 else {
-    Write-Host '提示：仓库里没有 bin/，首次启动后点右上角「更新工具」下载工具即可。'
+    Write-Host '提示：仓库里没有 tools/，首次启动后点右上角「更新工具」下载工具即可。'
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $imageDir 'cookies') | Out-Null
 
@@ -439,4 +439,4 @@ if ($installerPath) {
     Write-Host "  EXE 安装包：$installerPath"
 }
 Write-Host ''
-Write-Host '说明：便携版解压后直接运行 ZLLCY CLI HUB.exe；bin/ 和 cookies/ 需要和 exe 放在同一层。'
+Write-Host '说明：便携版解压后直接运行 ZLLCY CLI HUB.exe；tools/ 和 cookies/ 需要和 exe 放在同一层。'

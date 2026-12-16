@@ -457,7 +457,7 @@ public final class UiCheck {
             is("上传框里的按钮是「重新选择」「清除」", buttonTexts(box), List.of("重新选择", "清除"));
 
             // 点「清除」清成空，当闸门的对照组：这一行的复制只认真拖拽，粘贴形状（isDrop=false）
-            // 进来必须原封不动，否则剪贴板里有文件时误按 Ctrl+V 就把 bin/ 或 cookies/ 里那份换了
+            // 进来必须原封不动，否则剪贴板里有文件时误按 Ctrl+V 就把 tools/ 或 cookies/ 里那份换了
             onFx(() -> findButton(box, "清除").fire());
             String emptied = fx(box::displayText);
             ok(key + " 行点「清除」后框里回到提示语且值为空",
@@ -475,7 +475,7 @@ public final class UiCheck {
         deleteRecursively(dir);
     }
 
-    /** 自检专用：用临时目录里的目标验证受管上传与受管目录上传，不碰项目目录里的 bin/ 或 cookies/ */
+    /** 自检专用：用临时目录里的目标验证受管上传与受管目录上传，不碰项目目录里的 tools/ 或 cookies/ */
     private static void checkManagedUploadWithTempTargets() throws Exception {
         System.out.println("[受管上传到临时目标]");
         Path dir = Files.createTempDirectory("zllcy-cli-hub-uicheck-upload");

@@ -440,7 +440,7 @@ public final class MainWindow {
                     .append(status.currentLabel()).append(" → ")
                     .append(status.latestVersion()).append('\n');
         }
-        message.append("\n更新会下载并替换到程序目录的 bin/<工具>/ 下；正在运行或被占用的工具可能无法替换。\n是否立即下载并安装？");
+        message.append("\n更新会下载并替换到程序目录的 tools/<工具>/ 下；正在运行或被占用的工具可能无法替换。\n是否立即下载并安装？");
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.initOwner(stage);
         alert.setTitle("更新工具");

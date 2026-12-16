@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * 从 GitHub Releases 最新版本更新一个受管工具。
  * <p>
  * 单文件资产（如 yt-dlp.exe）下载后直接原子替换；zip 资产（如 tdl、deno）整包解压到
- * 目标可执行文件所在目录（如 {@code bin/tdl/}、{@code bin/deno/}），不单独挑文件。
+ * 目标可执行文件所在目录（如 {@code tools/tdl/}、{@code tools/deno/}），不单独挑文件。
  * 每个工具一个独立目录，压缩包里的附带文件也留在该工具目录内。
  *
  * @author zllcy
