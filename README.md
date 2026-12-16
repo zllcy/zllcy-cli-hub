@@ -46,7 +46,7 @@
 
 ## 使用流程
 
-1. 启动程序（便携版解压后运行 `zllcy-cli-hub.exe`，源码运行方式见下文「构建与运行」）。
+1. 启动程序（便携版解压后运行 `ZLLCY CLI HUB.exe`，源码运行方式见下文「构建与运行」）。
 2. 首次使用若程序目录没有 `bin/`，点击右上角「更新工具」，按提示下载 `tdl / yt-dlp / deno / ffmpeg`。
 3. 在主界面输入区粘贴一个或多个链接，点击「添加任务」或按 `Ctrl+Enter` 提交。
 4. 在任务队列中查看状态和进度，需要时取消或重试；详情和错误信息显示在下方「输出日志」中。
@@ -124,8 +124,8 @@ powershell -ExecutionPolicy Bypass -File package\package-windows.ps1
 
 默认产物：
 
-- `dist\zllcy-cli-hub\zllcy-cli-hub.exe`：自带 Java 运行时的免安装版，仓库里的 `bin/` 和 `cookies/` 会复制到 exe 旁边，可整体复制到其他电脑运行；
-- `dist\zllcy-cli-hub-<版本>-windows-x64.zip`：上述目录的压缩包。
+- `dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe`：自带 Java 运行时的免安装版，仓库里的 `bin/` 和 `cookies/` 会复制到 exe 旁边，可整体复制到其他电脑运行；
+- `dist\ZLLCY-CLI-HUB-<版本>-windows-x64.zip`：上述目录的压缩包。
 
 生成 EXE 安装包（需要安装 [WiX Toolset v3](https://github.com/wixtoolset/wix3/releases)，并把它的 `bin` 目录加入 `PATH`）：
 

@@ -1,11 +1,11 @@
 ﻿<#
 .SYNOPSIS
-    将 zllcy-cli-hub 打包为 Windows 可执行程序。
+    将 ZLLCY CLI HUB 打包为 Windows 可执行程序。
 
 .DESCRIPTION
     使用 Maven 构建项目，再通过 JDK 21 自带的 jpackage 生成：
-      - 免安装便携版：dist\zllcy-cli-hub\zllcy-cli-hub.exe（自带 Java 运行时）
-      - 便携版压缩包：dist\zllcy-cli-hub-<版本>-windows-x64.zip
+      - 免安装便携版：dist\ZLLCY CLI HUB\ZLLCY CLI HUB.exe（自带 Java 运行时）
+      - 便携版压缩包：dist\ZLLCY-CLI-HUB-<版本>-windows-x64.zip
     指定 -Installer 时，还会生成 EXE 安装包（需要 WiX Toolset v3）。
 
 .PARAMETER Installer
@@ -49,7 +49,7 @@ trap {
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$appName = 'zllcy-cli-hub'
+$appName = 'ZLLCY CLI HUB'
 $vendor = 'zllcy'
 $distDir = Join-Path $root 'dist'
 $stageDir = Join-Path $root 'target\package'
@@ -356,7 +356,7 @@ $commonArgs = @(
     '--name', $appName,
     '--app-version', $version,
     '--vendor', $vendor,
-    '--description', 'zllcy-cli-hub 命令行工具集成',
+    '--description', 'ZLLCY CLI HUB 命令行工具集成',
     '--input', $inputDir,
     '--main-jar', $jarName,
     '--main-class', 'com.zllcy.CliHubLauncher',
@@ -389,7 +389,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $imageDir 'cookies') | Out-
 
 if (-not $NoZip) {
     Write-Step '压缩便携版'
-    $zipPath = Join-Path $distDir "$appName-$version-windows-x64.zip"
+    $zipPath = Join-Path $distDir "ZLLCY-CLI-HUB-$version-windows-x64.zip"
     if (Test-Path -LiteralPath $zipPath) {
         Remove-Item -LiteralPath $zipPath -Force
     }
@@ -439,4 +439,4 @@ if ($installerPath) {
     Write-Host "  EXE 安装包：$installerPath"
 }
 Write-Host ''
-Write-Host '说明：便携版解压后直接运行 zllcy-cli-hub.exe；bin/ 和 cookies/ 需要和 exe 放在同一层。'
+Write-Host '说明：便携版解压后直接运行 ZLLCY CLI HUB.exe；bin/ 和 cookies/ 需要和 exe 放在同一层。'
