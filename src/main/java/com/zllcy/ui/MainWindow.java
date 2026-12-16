@@ -1,6 +1,7 @@
 package com.zllcy.ui;
 
 import com.zllcy.AppContext;
+import com.zllcy.AppVersion;
 import com.zllcy.config.Config;
 import com.zllcy.config.ConfigStore;
 import com.zllcy.task.TaskQueue;
@@ -278,9 +279,10 @@ public final class MainWindow {
         statusLabel.getStyleClass().add("status-text");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Label tech = new Label("JAVA 21  ·  JAVAFX 21");
-        tech.getStyleClass().add("status-meta");
-        HBox bar = new HBox(8, statusLabel, spacer, tech);
+        Label version = new Label("v" + AppVersion.VALUE);
+        version.setId("version");
+        version.getStyleClass().add("status-meta");
+        HBox bar = new HBox(8, statusLabel, spacer, version);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("status-bar");
         bar.setPadding(new Insets(6, 18, 6, 18));

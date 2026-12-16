@@ -1,6 +1,7 @@
 package com.zllcy.ui;
 
 import com.zllcy.AppContext;
+import com.zllcy.AppVersion;
 import com.zllcy.config.Config;
 import com.zllcy.config.ConfigStore;
 import com.zllcy.config.ManagedFiles;
@@ -24,6 +25,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.SplitPane;
@@ -706,6 +708,14 @@ public final class UiCheck {
                             "retryBtn", "cancelAllBtn"));
             is("初始状态栏", fx(window::statusText),
                     "排队 0 · 运行中 0 · 完成 0 · 失败 0 · 已取消 0");
+            ok("构建时已把 pom.xml 的版本号写入资源", AppVersion.VALUE.matches("\\d+\\.\\d+\\.\\d+.*"));
+            Node version = findById(root, "version");
+            ok("右下角显示版本号 v" + AppVersion.VALUE, version instanceof Label
+                    && ("v" + AppVersion.VALUE).equals(((Label) version).getText()));
+            ok("右下角不再显示 Java / JavaFX 版本", findNodes(root, Label.class).stream()
+                    .map(Label::getText)
+                    .filter(text -> text != null)
+                    .noneMatch(text -> text.contains("JAVA 21") || text.contains("JAVAFX 21")));
 
             onFx(() -> {
                 window.queue().shutdownNow();
