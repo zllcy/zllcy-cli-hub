@@ -362,8 +362,9 @@ $commonArgs = @(
     '--main-class', 'com.zllcy.CliHubLauncher',
     '--icon', $iconPath,
     # java.desktop / jdk.unsupported / jdk.jfr：JavaFX 运行时需要；
-    # jdk.charsets：配置里允许把输出编码改成 GBK，不显式加上的话会回退 UTF-8、中文乱码
-    '--add-modules', 'java.desktop,java.logging,jdk.unsupported,jdk.jfr,jdk.charsets'
+    # jdk.charsets：配置里允许把输出编码改成 GBK，不显式加上的话会回退 UTF-8、中文乱码；
+    # jdk.crypto.ec：HTTPS 更新检查/下载需要 EC 加密套件，缺了会报 handshake_failure
+    '--add-modules', 'java.desktop,java.logging,jdk.unsupported,jdk.jfr,jdk.charsets,jdk.crypto.ec'
 )
 if ($Console) {
     $commonArgs += '--win-console'
