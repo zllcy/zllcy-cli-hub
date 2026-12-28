@@ -54,16 +54,19 @@ public final class FfmpegUpdater implements ToolUpdater {
         Path resolvedDir = dirPath();
         Path ffmpeg = resolvedDir.resolve("ffmpeg.exe");
         Path ffprobe = resolvedDir.resolve("ffprobe.exe");
-        boolean complete = Files.isRegularFile(ffmpeg) && Files.isRegularFile(ffprobe);
-        String current = readInstalledVersion(ffmpeg, env);
+        boolean missing = Files.notExists(ffmpeg);
+        boolean complete = !missing && !Files.notExists(ffprobe);
+        if ((!missing && !Files.isRegularFile(ffmpeg)) || (complete && !Files.isRegularFile(ffprobe))) {
+            throw new IOException("无法访问 ffmpeg 安装文件，请检查目录权限：" + resolvedDir);
+        }
+        String currentVersion = missing ? "" : readInstalledVersion(ffmpeg, env, complete);
 
         String rawLatest = env.transport().getText(RELEASE_VERSION_URL, config);
         String latest = latestFromText(rawLatest);
         if (latest.isEmpty()) {
             throw new IOException("ffmpeg 版本接口没有返回版本号");
         }
-        String currentVersion = current == null ? "" : current;
-        if (!complete || currentVersion.isEmpty() || VersionCompare.isNewer(currentVersion, latest)) {
+        if (!complete || VersionCompare.isNewer(currentVersion, latest)) {
             String message = !complete ? "ffmpeg.exe 或 ffprobe.exe 不完整，将重新下载" : "";
             return UpdateStatus.available(id(), name(), currentVersion, latest,
                     DOWNLOAD_URL, message);
@@ -100,16 +103,23 @@ public final class FfmpegUpdater implements ToolUpdater {
         }
     }
 
-    private String readInstalledVersion(Path ffmpeg, UpdateEnvironment env) {
-        if (!Files.isRegularFile(ffmpeg)) {
-            return null;
-        }
-        try {
-            List<String> lines = env.versions().run(ffmpeg, List.of("-version"));
-            String parsed = VersionParsers.firstMatch(lines, "ffmpeg version\\s+([^\\s-]+)", 1);
-            return parsed == null ? null : VersionCompare.normalize(parsed);
-        } catch (Exception e) {
-            return null;
+    private String readInstalledVersion(Path ffmpeg, UpdateEnvironment env, boolean complete)
+            throws IOException, InterruptedException {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                List<String> lines = env.versions().run(ffmpeg, List.of("-nostdin", "-version"));
+                String parsed = VersionParsers.firstMatch(lines, "ffmpeg version\\s+([^\\s-]+)", 1);
+                if (parsed == null) throw new IOException("未识别版本输出");
+                return VersionCompare.normalize(parsed);
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                if (!complete) return "版本未知";
+                if (attempt > 0) {
+                    throw new IOException("已找到 ffmpeg，重试后仍无法读取版本：" + e.getMessage(), e);
+                }
+                Thread.sleep(300);
+            }
         }
     }
 

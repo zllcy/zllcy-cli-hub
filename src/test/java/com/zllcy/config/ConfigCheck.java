@@ -53,6 +53,7 @@ public final class ConfigCheck {
             checkDuplicateKeysRejected(tempDir(root, "duplicate"));
             checkJsonFormat(tempDir(root, "json-format"));
             checkAppPaths(tempDir(root, "app-paths"));
+            checkCookieImport(tempDir(root, "exports"));
         } catch (IllegalStateException e) {
             // 配置构造失败后面每条都跑不下去；补一条收尾，免得打出一堆堆栈
             System.out.println("  FAIL  后续检查无法继续：" + e.getMessage());
@@ -74,6 +75,50 @@ public final class ConfigCheck {
     }
 
     /** 默认值全部来自代码里的 schema，不依赖资源模板；每个 key 都必须能取到内置默认值 */
+    private static void checkCookieImport(Path dir) throws Exception {
+        ConfigStore store = store(dir);
+        Config config = Config.load(store);
+        var events = new java.util.concurrent.LinkedBlockingQueue<String>();
+        String header = "# Netscape HTTP Cookie File\n";
+        String row = "\tTRUE\t/\tTRUE\t0\ttest\tfake\n";
+        Path youtube = config.path("ytdlp.cookies.youtube");
+        Path bili = config.path("ytdlp.cookies.bilibili");
+        Path downloads = Files.createDirectory(dir.resolve("Downloads"));
+        Files.writeString(downloads.resolve("cookies.txt"), header + ".youtube.com" + row);
+        try (var importer = new CookieImporter(events::add, downloads)) {
+            importer.configure(config);
+            is("只监听下载目录", events.poll(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "[Cookies] 正在监听 " + downloads);
+            ok("启动不导入旧文件也不提示", events.poll(2, java.util.concurrent.TimeUnit.SECONDS) == null
+                    && Files.notExists(youtube));
+            Files.writeString(downloads.resolve("cookies.txt"), header + ".youtube.com" + row.replace("fake", "new"));
+            String overwrite = events.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            ok("覆盖原导出文件触发更新", overwrite != null && overwrite.contains("已更新 YouTube")
+                    && Files.readString(youtube).contains("new"));
+            Files.writeString(downloads.resolve("cookies (1).txt"), header + ".youtube.com" + row
+                    + ".bilibili.com" + row + ".evilyoutube.com" + row);
+            for (int i = 0; i < 2; i++) {
+                String status = events.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                ok("导入通知", status != null && status.contains("已更新"));
+            }
+            is("仅保留 YouTube", Files.readString(youtube).replace("\r", ""), header + ".youtube.com" + row);
+            String original = Files.readString(bili);
+            is("仅保留 B 站", original.replace("\r", ""), header + ".bilibili.com" + row);
+            Files.writeString(AppPaths.cookiesDir().resolve("cookies.txt"), header + ".bilibili.com" + row.replace("fake", "ignored"));
+            ok("存储目录新文件不触发导入", events.poll(2, java.util.concurrent.TimeUnit.SECONDS) == null
+                    && Files.readString(bili).equals(original));
+            Path sample = Files.writeString(dir.resolve("sample.dat"), header + "#HttpOnly_.youtube.com" + row);
+            importer.importFile(sample, config);
+            ok("单站点更新", Files.readString(youtube).contains("#HttpOnly_"));
+            try {
+                importer.importFile(Files.writeString(sample, header + ".bilibili.com\tbad"), config);
+                ok("拒绝损坏文件", false);
+            } catch (IOException expected) {
+                is("保留 B 站原文件", Files.readString(bili), original);
+            }
+        }
+    }
+
     private static void checkSchemaDefaults(Path dir) {
         System.out.println("[schema 内置默认值]");
         ConfigStore store = store(dir);

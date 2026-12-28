@@ -3,6 +3,7 @@ package com.zllcy.ui;
 import com.zllcy.AppContext;
 import com.zllcy.AppVersion;
 import com.zllcy.config.Config;
+import com.zllcy.config.CookieImporter;
 import com.zllcy.config.ConfigStore;
 import com.zllcy.task.TaskQueue;
 import com.zllcy.task.TaskState;
@@ -75,6 +76,7 @@ public final class MainWindow {
     private final TaskTable table = new TaskTable();
     private final LogView logView = new LogView();
     private final Label statusLabel = new Label();
+    private final CookieImporter cookieImporter = new CookieImporter(this::post);
     private Button updateButton;
     private final AtomicBoolean updateBusy = new AtomicBoolean();
     private final AtomicBoolean autoCheckStarted = new AtomicBoolean();
@@ -132,6 +134,7 @@ public final class MainWindow {
 
     public void show() {
         stage.show();
+        cookieImporter.configure(context.config());
         if (autoCheckStarted.compareAndSet(false, true) && !updateManager.updaters().isEmpty()) {
             Config snapshot = context.config();
             updateExecutor.submit(() -> handleAutoCheck(updateManager.checkAll(snapshot)));
@@ -140,6 +143,7 @@ public final class MainWindow {
 
     /** 关窗流程和 shutdown hook 共用：同步杀掉正在运行的进程树 */
     public void killChildrenNow() {
+        cookieImporter.close();
         queue.killRunningNow();
         updateExecutor.shutdownNow();
     }
@@ -517,6 +521,7 @@ public final class MainWindow {
             return;
         }
         queue.setRouter(context.router(), context.config());
+        cookieImporter.configure(context.config());
         // 先报问题再说结论：重新解释配置可能带出新的警告（比如刚把字符集手打成不存在的名字），
         // 反过来的话「已生效」和紧随其后的警告读着像两件事
         reportConfigWarnings(context.config());

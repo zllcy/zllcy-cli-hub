@@ -50,6 +50,18 @@ public final class UpdateCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("--probe-output")) {
+            System.out.println("ffmpeg version 9.1");
+            for (int i = 0; i < 4096; i++) System.out.println("x".repeat(256));
+            if (System.in.read() != -1) System.exit(2);
+            return;
+        }
+        Path java = Path.of(System.getProperty("java.home"), "bin",
+                System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+        List<String> output = new ProcessVersionProbe().run(java, List.of("-cp",
+                System.getProperty("java.class.path"), UpdateCheck.class.getName(), "--probe-output"));
+        ok("版本进程大量输出并等待输入结束时仍能完成", output.size() == 40
+                && output.getFirst().equals("ffmpeg version 9.1"));
         checkVersionCompare();
         checkVersionParsers();
         checkReleaseJsonExtraction();
@@ -400,6 +412,22 @@ public final class UpdateCheck {
             is("tdl 本地版本读回 0.20.4", byId(after, "tdl").currentVersion(), "0.20.4");
             is("deno 本地版本读回 2.9.9", byId(after, "deno").currentVersion(), "2.9.9");
             is("ffmpeg 本地版本读回 9.1", byId(after, "ffmpeg").currentVersion(), "9.1");
+
+            var attempts = new java.util.concurrent.atomic.AtomicInteger();
+            var retryEnv = new UpdateEnvironment(transport, (exe, args) -> {
+                if (attempts.incrementAndGet() == 1) throw new IOException("首次启动超时");
+                return probe.run(exe, args);
+            });
+            UpdateStatus retry = new FfmpegUpdater(ffmpegDir).check(config, retryEnv);
+            ok("ffmpeg 首次读取超时后重试成功", attempts.get() == 2
+                    && retry.state() == UpdateStatus.State.UP_TO_DATE && "9.1".equals(retry.currentVersion()));
+            for (String output : List.of("BROKEN", "unknown output")) {
+                Files.writeString(ffmpegDir.resolve("ffmpeg.exe"), output);
+                UpdateStatus unreadable = byId(manager.checkAll(config), "ffmpeg");
+                ok("ffmpeg 读取失败不提示重装：" + output, unreadable.failed()
+                        && !unreadable.updateAvailable() && unreadable.message().contains("无法读取版本"));
+            }
+            Files.writeString(ffmpegDir.resolve("ffmpeg.exe"), "ffmpeg version 9.1");
 
             // 本地版本命令失败（文件损坏or被杀软拦住）时按未安装处理，允许重新下载覆盖
             Files.writeString(ytdlpFile, "BROKEN");
