@@ -168,6 +168,8 @@ public final class MainWindow {
         updateButton = button("更新工具", "updateToolsBtn", this::updateTools, "ghost-button");
         updateButton.setTooltip(new Tooltip("检测并更新 tdl / yt-dlp / deno / ffmpeg"));
         Button config = button("配置", "configBtn", this::openConfig, "ghost-button");
+        UiIcon.UPDATE.apply(updateButton);
+        UiIcon.SETTINGS.apply(config);
         HBox headerActions = new HBox(8, updateButton, config);
         headerActions.setAlignment(Pos.CENTER_RIGHT);
 
@@ -199,13 +201,11 @@ public final class MainWindow {
     private VBox buildInputPanel() {
         Label title = new Label("新建任务");
         title.getStyleClass().add("card-title");
-        Label kicker = new Label("COMMAND");
-        kicker.getStyleClass().add("card-kicker");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Label hint = new Label("批量粘贴 · 空白 / 换行分隔 · Ctrl+Enter 提交");
+        Label hint = new Label("多个地址用空格或换行分隔");
         hint.getStyleClass().add("card-meta");
-        HBox heading = new HBox(8, title, kicker, spacer, hint);
+        HBox heading = new HBox(8, title, spacer, hint);
         heading.setAlignment(Pos.CENTER_LEFT);
 
         input.setId("input");
@@ -228,7 +228,15 @@ public final class MainWindow {
         Button retry = button("重试", "retryBtn", this::retrySelected, "secondary-button");
         Button cancelAll = button("全部取消", "cancelAllBtn", this::cancelAll, "danger-button");
 
-        HBox actions = new HBox(8, add, cancelSelected, retry, cancelAll);
+        UiIcon.ADD.apply(add);
+        UiIcon.CLOSE.apply(cancelSelected);
+        UiIcon.RETRY.apply(retry);
+        UiIcon.STOP.apply(cancelAll);
+        Label shortcut = new Label("Ctrl + Enter");
+        shortcut.getStyleClass().add("shortcut");
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox actions = new HBox(10, add, shortcut, gap, cancelSelected, retry, cancelAll);
         actions.getStyleClass().add("action-row");
         actions.setAlignment(Pos.CENTER_LEFT);
 
@@ -241,13 +249,11 @@ public final class MainWindow {
     private SplitPane buildCenter() {
         Label taskTitle = new Label("任务队列");
         taskTitle.getStyleClass().add("card-title");
-        Label taskKicker = new Label("TASKS");
-        taskKicker.getStyleClass().add("card-kicker");
         Region taskSpacer = new Region();
         HBox.setHgrow(taskSpacer, Priority.ALWAYS);
         Label taskHint = new Label("多选后可取消 / 重试");
         taskHint.getStyleClass().add("card-meta");
-        HBox taskHeader = new HBox(8, taskTitle, taskKicker, taskSpacer, taskHint);
+        HBox taskHeader = new HBox(8, taskTitle, taskSpacer, taskHint);
         taskHeader.setAlignment(Pos.CENTER_LEFT);
         taskHeader.getStyleClass().add("card-header");
 
@@ -257,13 +263,12 @@ public final class MainWindow {
 
         Label logTitle = new Label("输出日志");
         logTitle.getStyleClass().add("terminal-title");
-        Label logKicker = new Label("TERMINAL");
-        logKicker.getStyleClass().add("terminal-kicker");
+        UiIcon.TERMINAL.apply(logTitle);
         Region logSpacer = new Region();
         HBox.setHgrow(logSpacer, Priority.ALWAYS);
         Label live = new Label("● 实时输出");
         live.getStyleClass().add("terminal-status");
-        HBox logHeader = new HBox(8, logTitle, logKicker, logSpacer, live);
+        HBox logHeader = new HBox(8, logTitle, logSpacer, live);
         logHeader.setAlignment(Pos.CENTER_LEFT);
         logHeader.getStyleClass().add("terminal-header");
 
@@ -317,9 +322,11 @@ public final class MainWindow {
             return;
         }
 
+        List<ToolTask> added = new ArrayList<>(tokens.size());
         for (String token : tokens) {
-            table.add(queue.add(token));
+            added.add(queue.add(token));
         }
+        table.addBatch(added);
         input.clear();
         // 加了就开跑（界面上没有「开始」按钮）。漏掉这行，任务会永远停在「排队中」
         queue.start();

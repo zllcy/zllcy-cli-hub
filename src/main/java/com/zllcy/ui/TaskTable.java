@@ -72,8 +72,11 @@ public final class TaskTable extends TableView<ToolTask> {
         getColumns().addAll(seqColumn, inputColumn, toolColumn, stateColumn, progressColumn, messageColumn);
     }
 
-    public void add(ToolTask task) {
-        getItems().add(task);
+    /** 只翻转显示顺序，实际入队顺序仍按输入排列。 */
+    public void addBatch(List<ToolTask> tasks) {
+        if (tasks.isEmpty()) return;
+        getItems().addAll(0, tasks.reversed());
+        scrollTo(0);
     }
 
     /** 整体刷新：任务数通常不多，不值得为「只刷一行」维护行号映射 */

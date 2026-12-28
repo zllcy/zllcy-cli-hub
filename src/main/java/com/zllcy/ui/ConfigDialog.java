@@ -120,13 +120,20 @@ public final class ConfigDialog extends Stage {
 
     private VBox buildHeader() {
         Label title = new Label("配置");
+        UiIcon.SETTINGS.apply(title);
         title.getStyleClass().add("config-title");
         Label path = new Label("保存到：" + store.localPath());
         path.getStyleClass().add("config-path");
-        Label hint = new Label("保存时写入全部配置项；cookies 存放到用户目录");
+        Label hint = new Label("保存后配置立即生效，正在运行的任务不受影响。");
         hint.setWrapText(true);
         hint.getStyleClass().add("config-hint");
-        VBox header = new VBox(3, title, path, hint);
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        path.setTooltip(new Tooltip(store.localPath().toString()));
+        HBox heading = new HBox(14, title, gap, path);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        title.setMinWidth(Region.USE_PREF_SIZE);
+        VBox header = new VBox(5, heading, hint);
         header.getStyleClass().add("config-header");
         header.setPadding(new Insets(16, 20, 14, 20));
         return header;
@@ -202,11 +209,11 @@ public final class ConfigDialog extends Stage {
         textField.setId("ctl-" + idKey);
         textField.setMaxWidth(Double.MAX_VALUE);
         textFields.put(field.key(), textField);
-        group.add(textField, 1, row);
-
-        Button browse = null;
-        if (field.kind() == SettingKind.FILE || field.kind() == SettingKind.DIR) {
-            browse = new Button("浏览…");
+        boolean browsable = field.kind() == SettingKind.FILE || field.kind() == SettingKind.DIR;
+        group.add(textField, 1, row, browsable ? 1 : 2, 1);
+        if (browsable) {
+            Button browse = new Button("浏览…");
+            UiIcon.FOLDER.apply(browse);
             browse.setId("browse-" + idKey);
             browse.getStyleClass().add("secondary-button");
             browse.setOnAction(event -> browse(field));
@@ -225,7 +232,11 @@ public final class ConfigDialog extends Stage {
         Label hint = new Label(field.hint());
         hint.getStyleClass().add("field-hint");
         hint.setWrapText(true);
-        VBox box = new VBox(2, name, key, hint);
+        HBox heading = new HBox(8, name, key);
+        heading.setAlignment(Pos.BASELINE_LEFT);
+        name.setMinWidth(Region.USE_PREF_SIZE);
+        key.setTooltip(new Tooltip(field.key()));
+        VBox box = new VBox(4, heading, hint);
         box.setId("label-" + idKey);
         return box;
     }
@@ -529,11 +540,13 @@ public final class ConfigDialog extends Stage {
 
     private HBox buildButtons() {
         Button restore = new Button("恢复内置默认");
+        UiIcon.RETRY.apply(restore);
         restore.setId("restoreBtn");
         restore.getStyleClass().add("secondary-button");
         restore.setOnAction(event -> restoreDefaults());
 
         Button save = new Button("保存");
+        UiIcon.SAVE.apply(save);
         save.setId("saveBtn");
         save.getStyleClass().add("primary-button");
         save.setDefaultButton(true);

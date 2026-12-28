@@ -1,11 +1,12 @@
 /* zllcy-cli-hub 界面样式 —— 开发者工具风格 */
 
 .root {
+    -fx-font-family: "Microsoft YaHei UI";
     -fx-font-size: 13px;
 }
 
 .root-pane {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #F1F4FA;
 }
 
 .content-area {
@@ -16,14 +17,25 @@
 
 .button {
     -fx-cursor: hand;
-    -fx-background-radius: 6;
-    -fx-border-radius: 6;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
     -fx-border-width: 1;
-    -fx-padding: 6 14 6 14;
-    -fx-font-size: 12.5px;
-    -fx-background-color: #FFFFFF;
+    -fx-padding: 7 15;
+    -fx-font-size: 13px;
+    -fx-background-color: white;
     -fx-text-fill: #334155;
-    -fx-border-color: #CBD5E1;
+    -fx-border-color: #D5DEEB;
+    -fx-background-insets: 0;
+}
+
+.button:disabled {
+    -fx-opacity: 0.48;
+    -fx-effect: null;
+    -fx-cursor: default;
+}
+
+.config-buttons .button {
+    -fx-min-width: 88;
 }
 
 .button:focused {
@@ -31,10 +43,11 @@
 }
 
 .primary-button {
-    -fx-background-color: #2563EB;
-    -fx-border-color: #2563EB;
+    -fx-background-color: #295EDB;
+    -fx-border-color: #2456CC;
     -fx-text-fill: #FFFFFF;
     -fx-font-weight: bold;
+    -fx-padding: 7 19;
 }
 
 .primary-button:hover {
@@ -54,12 +67,13 @@
 }
 
 .secondary-button:hover {
-    -fx-background-color: #F8FAFC;
-    -fx-border-color: #94A3B8;
+    -fx-background-color: #F2F6FF;
+    -fx-border-color: #A8BDE8;
+    -fx-text-fill: #2454B9;
 }
 
 .secondary-button:pressed {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #E4ECFF;
 }
 
 .danger-button {
@@ -78,20 +92,20 @@
 }
 
 .ghost-button {
-    -fx-background-color: transparent;
-    -fx-border-color: #334155;
-    -fx-text-fill: #CBD5E1;
-    -fx-padding: 6 16 6 16;
+    -fx-background-color: #F2F5FA;
+    -fx-border-color: transparent;
+    -fx-text-fill: #354360;
+    -fx-padding: 7 15;
 }
 
 .ghost-button:hover {
-    -fx-background-color: #1E293B;
-    -fx-border-color: #475569;
-    -fx-text-fill: #FFFFFF;
+    -fx-background-color: #E8EFFF;
+    -fx-border-color: #C2D3F5;
+    -fx-text-fill: #2454B9;
 }
 
 .ghost-button:pressed {
-    -fx-background-color: #334155;
+    -fx-background-color: #D9E5FF;
 }
 
 .button.link-button {
@@ -111,24 +125,20 @@
 /* ---------- 顶部品牌栏 ---------- */
 
 .app-header {
-    -fx-background-color: linear-gradient(to right, #0B1220, #111C33);
-    -fx-border-color: transparent transparent #1E293B transparent;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #DDE4EF transparent;
     -fx-border-width: 0 0 1 0;
 }
 
-.app-logo {
-    -fx-effect: dropshadow(gaussian, rgba(56, 189, 248, 0.35), 10, 0, 0, 0);
-}
-
 .app-title {
-    -fx-text-fill: #F8FAFC;
-    -fx-font-size: 16px;
+    -fx-text-fill: #132544;
+    -fx-font-size: 18px;
     -fx-font-weight: bold;
 }
 
 .app-subtitle {
-    -fx-text-fill: #7DD3FC;
-    -fx-font-size: 10.5px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
 }
 
 /* ---------- 卡片 ---------- */
@@ -146,27 +156,31 @@
 }
 
 .card-header {
-    -fx-padding: 10 14 8 14;
+    -fx-padding: 10 16;
     -fx-border-color: transparent transparent #E2E8F0 transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .card-title {
     -fx-text-fill: #0F172A;
-    -fx-font-size: 13px;
+    -fx-font-size: 15px;
     -fx-font-weight: bold;
 }
 
-.card-kicker {
-    -fx-text-fill: #94A3B8;
-    -fx-font-size: 10px;
-    -fx-font-weight: bold;
+.shortcut {
     -fx-font-family: "Consolas";
+    -fx-font-size: 12px;
+    -fx-text-fill: #526581;
+    -fx-background-color: #F5F7FB;
+    -fx-background-radius: 5;
+    -fx-border-color: #DEE5F0;
+    -fx-border-radius: 5;
+    -fx-padding: 3 7;
 }
 
 .card-meta {
-    -fx-text-fill: #64748B;
-    -fx-font-size: 11px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
 }
 
 /* ---------- 输入区 ---------- */
@@ -178,7 +192,7 @@
     -fx-border-radius: 8;
     -fx-background-radius: 8;
     -fx-padding: 1;
-    -fx-prompt-text-fill: #94A3B8;
+    -fx-prompt-text-fill: #74839B;
     -fx-highlight-fill: #BFDBFE;
     -fx-highlight-text-fill: #0F172A;
 }
@@ -231,8 +245,8 @@
 }
 
 .table-view .column-header .label {
-    -fx-text-fill: #64748B;
-    -fx-font-size: 11px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
     -fx-font-weight: bold;
     -fx-alignment: CENTER_LEFT;
     -fx-padding: 0 10 0 10;
@@ -312,7 +326,7 @@
 }
 
 .state-queued {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #F1F4FA;
     -fx-text-fill: #475569;
 }
 
@@ -337,7 +351,7 @@
 }
 
 .state-canceled {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #F1F4FA;
     -fx-text-fill: #94A3B8;
 }
 
@@ -383,7 +397,7 @@
 
 .main-split > .split-pane-divider {
     -fx-background-color: transparent;
-    -fx-padding: 4 0 4 0;
+    -fx-padding: 5;
 }
 
 .terminal-card {
@@ -395,22 +409,15 @@
 }
 
 .terminal-header {
-    -fx-padding: 10 14 8 14;
+    -fx-padding: 10 16;
     -fx-border-color: transparent transparent #1E293B transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .terminal-title {
     -fx-text-fill: #F8FAFC;
-    -fx-font-size: 13px;
+    -fx-font-size: 14px;
     -fx-font-weight: bold;
-}
-
-.terminal-kicker {
-    -fx-text-fill: #475569;
-    -fx-font-size: 10px;
-    -fx-font-weight: bold;
-    -fx-font-family: "Consolas";
 }
 
 .terminal-status {
@@ -420,7 +427,7 @@
 
 .log-area {
     -fx-font-family: "Consolas";
-    -fx-font-size: 12px;
+    -fx-font-size: 13px;
     -fx-text-fill: #E2E8F0;
     -fx-control-inner-background: #0B1220;
     -fx-background-color: #0B1220;
@@ -438,8 +445,9 @@
     -fx-effect: null;
 }
 
-.log-area .scroll-pane {
-    -fx-background-color: #0B1220;
+.log-area .scroll-pane,
+.log-area .scroll-pane > .viewport {
+    -fx-background-color: transparent;
 }
 
 .log-area .content {
@@ -486,8 +494,8 @@
 }
 
 .status-text {
-    -fx-text-fill: #475569;
-    -fx-font-size: 11.5px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
 }
 
 .status-meta {
@@ -499,30 +507,30 @@
 /* ---------- 配置对话框 ---------- */
 
 .config-root {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #F1F4FA;
 }
 
 .config-header {
-    -fx-background-color: linear-gradient(to right, #0B1220, #111C33);
-    -fx-border-color: transparent transparent #1E293B transparent;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #DDE4EF transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .config-title {
-    -fx-text-fill: #F8FAFC;
+    -fx-text-fill: #132544;
     -fx-font-size: 18px;
     -fx-font-weight: bold;
 }
 
 .config-path {
-    -fx-font-weight: bold;
-    -fx-text-fill: #CBD5E1;
+    -fx-font-weight: normal;
+    -fx-text-fill: #546781;
     -fx-font-size: 12px;
 }
 
 .config-hint {
-    -fx-text-fill: #94A3B8;
-    -fx-font-size: 11.5px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
 }
 
 .config-scroll {
@@ -535,32 +543,53 @@
     -fx-background-color: transparent;
 }
 
+/* 队列保留 12px 拖动区域，滑块视觉宽度为 6px。 */
+#tasks .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 12;
+    -fx-padding: 3 0;
+}
+
+#tasks .scroll-bar:vertical .thumb {
+    -fx-background-insets: 0 3;
+}
+
+.config-scroll .scroll-bar .thumb {
+    -fx-background-insets: 0;
+}
+
 .config-scroll .scroll-bar:vertical {
     -fx-background-color: transparent;
     -fx-pref-width: 11;
     -fx-padding: 2 2 2 1;
 }
 
+#tasks .scroll-bar:vertical .track,
+#tasks .scroll-bar:vertical .track-background,
 .config-scroll .scroll-bar .track,
 .config-scroll .scroll-bar .track-background {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
 }
 
+#tasks .scroll-bar:vertical .thumb,
 .config-scroll .scroll-bar .thumb {
     -fx-background-color: #CBD5E1;
-    -fx-background-insets: 0;
     -fx-background-radius: 5;
 }
 
+#tasks .scroll-bar:vertical .thumb:hover,
 .config-scroll .scroll-bar .thumb:hover {
     -fx-background-color: #94A3B8;
 }
 
+#tasks .scroll-bar:vertical .thumb:pressed,
 .config-scroll .scroll-bar .thumb:pressed {
     -fx-background-color: #64748B;
 }
 
+#tasks .scroll-bar:vertical .increment-button,
+#tasks .scroll-bar:vertical .decrement-button,
 .config-scroll .scroll-bar .increment-button,
 .config-scroll .scroll-bar .decrement-button {
     -fx-background-color: transparent;
@@ -569,6 +598,8 @@
     -fx-pref-width: 0;
 }
 
+#tasks .scroll-bar:vertical .increment-arrow,
+#tasks .scroll-bar:vertical .decrement-arrow,
 .config-scroll .scroll-bar .increment-arrow,
 .config-scroll .scroll-bar .decrement-arrow {
     -fx-shape: null;
@@ -591,7 +622,7 @@
 .config-section-title {
     -fx-font-weight: bold;
     -fx-text-fill: #0F172A;
-    -fx-font-size: 14px;
+    -fx-font-size: 15px;
     -fx-border-color: #2563EB;
     -fx-border-width: 0 0 0 3;
     -fx-padding: 0 0 0 8;
@@ -600,27 +631,27 @@
 .field-name {
     -fx-font-weight: bold;
     -fx-text-fill: #1E293B;
-    -fx-font-size: 12.5px;
+    -fx-font-size: 13px;
 }
 
 .field-key {
-    -fx-text-fill: #94A3B8;
+    -fx-text-fill: #6D7D95;
     -fx-font-size: 11px;
     -fx-font-family: "Consolas";
 }
 
 .field-hint {
-    -fx-text-fill: #64748B;
-    -fx-font-size: 11.5px;
+    -fx-text-fill: #546781;
+    -fx-font-size: 12px;
 }
 
 .text-field {
-    -fx-background-color: #FFFFFF;
-    -fx-border-color: #CBD5E1;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
+    -fx-background-color: #F8FAFD;
+    -fx-border-color: #D5DEEB;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
     -fx-padding: 7 10 7 10;
-    -fx-font-size: 12.5px;
+    -fx-font-size: 13px;
     -fx-text-fill: #0F172A;
     -fx-prompt-text-fill: #94A3B8;
 }
@@ -628,20 +659,22 @@
 .text-field:focused {
     -fx-border-color: #2563EB;
     -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.16), 6, 0, 0, 0);
+    -fx-background-color: white;
 }
 
 .combo-box-base {
-    -fx-background-color: #FFFFFF;
-    -fx-border-color: #CBD5E1;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
+    -fx-background-color: #F8FAFD;
+    -fx-border-color: #D5DEEB;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
     -fx-padding: 0;
-    -fx-font-size: 12.5px;
+    -fx-font-size: 13px;
 }
 
 .combo-box-base:focused {
     -fx-border-color: #2563EB;
     -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.16), 6, 0, 0, 0);
+    -fx-background-color: white;
 }
 
 .combo-box-base .text-field {
@@ -667,12 +700,13 @@
 }
 
 .upload-box {
-    -fx-background-color: #FFFFFF;
-    -fx-border-color: #CBD5E1;
+    -fx-background-color: #F8FAFD;
+    -fx-border-color: #D5DEEB;
     -fx-border-width: 1;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
     -fx-cursor: hand;
+    -fx-font-size: 13px;
 }
 
 .upload-box:hover {

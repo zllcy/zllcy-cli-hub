@@ -212,11 +212,16 @@ public final class UiCheck {
             is("支持多选", table.getSelectionModel().getSelectionMode(), SelectionMode.MULTIPLE);
 
             ToolTask task = TaskFixtures.task(1, "https://example.com/a", "yt-dlp");
-            table.add(task);
+            table.addBatch(List.of(task));
             is("加进表格", table.getItems().size(), 1);
             table.refreshAll();
             table.getSelectionModel().select(0);
             is("选中项能取出来", table.selectedTasks(), List.of(task));
+            ToolTask second = TaskFixtures.task(2, "https://example.com/b", "yt-dlp");
+            ToolTask third = TaskFixtures.task(3, "https://example.com/c", "yt-dlp");
+            table.addBatch(List.of(second, third));
+            is("新批次置顶且最新任务在首行", table.getItems(), List.of(third, second, task));
+            is("置顶后仍选中原任务", table.selectedTasks(), List.of(task));
         });
         ok("表格装配不抛异常" + describe(error), error == null);
     }
